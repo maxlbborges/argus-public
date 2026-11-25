@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AgentUnit, DiscoveredProject, GithubState, LiveAgent, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
+import type { AgentUnit, DiscoveredProject, GithubState, LiveAgent, LiveRelic, LiveSession, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
 import { applyTheme, currentTheme } from './theme.ts';
 import { api } from './api.ts';
-import { heroForLive } from './lib.ts';
+import { heroForLive, normPath } from './lib.ts';
 
 export type View = 'command' | 'operations' | 'agents' | 'skills' | 'log' | 'system';
 
@@ -24,6 +24,13 @@ interface Store {
   live: LiveAgent[];
   /** Hero (agent unit id) → what that hero is doing now. */
   liveByHero: Map<string, LiveAgent>;
+  /** Claude Code sessions working right now. */
+  liveSessions: LiveSession[];
+  /** Labor (project id) → the live session working in its folder. */
+  liveByLabor: Map<string, LiveSession>;
+  /** Relic (skill unit id) → its use in the last few minutes. */
+  liveByRelic: Map<string, LiveRelic>;
+  liveRelics: LiveRelic[];
   online: boolean;
   loading: { units: boolean; discovered: boolean; github: boolean };
   view: View;
@@ -54,6 +61,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [github, setGithub] = useState<GithubState | null>(null);
   const [live, setLive] = useState<LiveAgent[]>([]);
+  const [liveSessions, setLiveSessions] = useState<LiveSession[]>([]);
+  const [liveRelics, setLiveRelics] = useState<LiveRelic[]>([]);
   const workingIds = useRef<Set<string>>(new Set());
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState({ units: false, discovered: false, github: false });
@@ -181,9 +190,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let stop = false;
     const tick = async () => {
       try {
-        const list = await api.live();
+        const { agents: list, sessions, relics } = await api.live();
         if (stop) return;
         setLive(list);
+        setLiveSessions(sessions);
+        setLiveRelics(relics);
         const nowWorking = new Set(list.filter((l) => l.status === 'working').map((l) => l.id));
         const finished = [...workingIds.current].some((id) => !nowWorking.has(id));
         workingIds.current = nowWorking;
@@ -216,13 +227,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return m;
   }, [live, units.agents]);
 
+  const liveByLabor = useMemo(() => {
+    const m = new Map<string, LiveSession>();
+    for (const p of state?.projects ?? []) {
+      if (!p.path) continue;
+      const root = normPath(p.path);
+      const hit = liveSessions.find((l) => {
+        const c = normPath(l.cwd);
+        return c === root || c.startsWith(root + '/');
+      });
+      if (hit) m.set(p.id, hit);
+    }
+    return m;
+  }, [liveSessions, state]);
+
+  const liveByRelic = useMemo(() => {
+    const m = new Map<string, LiveRelic>();
+    for (const r of liveRelics) {
+      const n = r.name.toLowerCase();
+      for (const sk of units.skills) {
+        if (sk.name.toLowerCase() === n || `${sk.owner ?? ''}:${sk.name}`.toLowerCase() === n) m.set(sk.id, r);
+      }
+    }
+    return m;
+  }, [liveRelics, units.skills]);
+
   const value = useMemo<Store>(
     () => ({
-      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, live, liveByHero, online, loading,
+      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, online, loading,
       view, setView, openProjectId, openProject, creating, setCreating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
     }),
-    [state, discovered, units, telemetry, github, live, liveByHero, online, loading, view, setView, openProjectId, creating,
+    [state, discovered, units, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, online, loading, view, setView, openProjectId, creating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
   );
 

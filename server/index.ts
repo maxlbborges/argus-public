@@ -7,7 +7,7 @@ import { DB_FILE, getDb, log, mutate } from './db.ts';
 import { discoverProjects, probePath } from './scan.ts';
 import { CLAUDE_DIR, scanUnits } from './claude.ts';
 import { readTelemetry } from './telemetry.ts';
-import { readLiveAgents } from './live.ts';
+import { readLive } from './live.ts';
 import { fetchGithub } from './github.ts';
 import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
 
@@ -76,7 +76,7 @@ const discovered = cached(60_000, () => {
 const telemetry = cached(5 * 60_000, () => readTelemetry(getDb().config.telemetry));
 const github = cached(5 * 60_000, () => fetchGithub(getDb().config.githubUser));
 /** Polled every few seconds by the UI; a short cache keeps several open tabs cheap. */
-const live = cached(2_000, () => (getDb().config.telemetry ? readLiveAgents() : Promise.resolve([])));
+const live = cached(2_000, () => (getDb().config.telemetry ? readLive() : Promise.resolve({ agents: [], sessions: [], relics: [] })));
 
 const units = cached(30_000, async () => {
   const db = getDb();

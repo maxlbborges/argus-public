@@ -40,7 +40,7 @@ const statusColor: Record<string, string> = {
 
 /** `showShared`: also draw heroes and relics that don't belong to a labor (user, plugin, manual). Off by default to keep the map readable. */
 export function Topology({ showShared = false }: { showShared?: boolean }) {
-  const { state, agents, skills, openProject, liveByHero } = useStore();
+  const { state, agents, skills, openProject, liveByHero, liveByLabor, liveByRelic } = useStore();
   const [hover, setHover] = useState<string | null>(null);
 
   const graph = useMemo(() => {
@@ -78,7 +78,9 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
         unodes.push({ id: u.id, ...pt(a, R2), u, parent: pid, hot: isHot(u) });
       });
     }
-    const top = (showShared ? shared : [])
+    // anything at work is always on the map, even while shared heroes and relics are hidden
+    const isLive = (u: Unit) => (u.kind === 'agent' ? liveByHero.get(u.id)?.status === 'working' : liveByRelic.has(u.id));
+    const top = (showShared ? shared : shared.filter(isLive))
       .sort((a, b) => (b.usage?.count ?? 0) - (a.usage?.count ?? 0) || a.name.localeCompare(b.name))
       .slice(0, MAX_SHARED);
     // Place shared units in the gaps between project spokes so edges don't stack on top of each other.
@@ -96,7 +98,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
       unodes.push({ id: u.id, ...pt(a, { x: R2.x * 0.93, y: R2.y * 0.93 }), u, hot: isHot(u) });
     });
     return { pnodes, unodes, hidden: shared.length - top.length };
-  }, [state, agents, skills, showShared]);
+  }, [state, agents, skills, showShared, liveByHero, liveByRelic]);
 
   const linked = useMemo(() => {
     if (!hover) return null;
@@ -176,10 +178,10 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
             <g
               key={u.id}
               transform={`translate(${u.x},${u.y})`}
-              className={cx('unode', u.u.kind, u.hot && 'hot', liveByHero.get(u.id)?.status === 'working' && 'live', dim(u.id) && 'faded')}
+              className={cx('unode', u.u.kind, u.hot && 'hot', (liveByHero.get(u.id)?.status === 'working' || liveByRelic.has(u.id)) && 'live', dim(u.id) && 'faded')}
               onMouseEnter={() => setHover(u.id)}
             >
-              {(u.hot || liveByHero.get(u.id)?.status === 'working') && <circle r="6" className="pulse" />}
+              {(u.hot || liveByHero.get(u.id)?.status === 'working' || liveByRelic.has(u.id)) && <circle r="6" className="pulse" />}
               {u.u.kind === 'agent' ? (
                 <path d={`M0,${-s - 1} L${s},${s} L${-s},${s}Z`} />
               ) : (
@@ -202,10 +204,11 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
             <g
               key={pn.id}
               transform={`translate(${pn.x},${pn.y})`}
-              className={cx('pnode', `st-${pn.p.status}`, dim(pn.id) && 'faded')}
+              className={cx('pnode', `st-${pn.p.status}`, liveByLabor.has(pn.id) && 'live', dim(pn.id) && 'faded')}
               onMouseEnter={() => setHover(pn.id)}
               onClick={() => openProject(pn.id)}
             >
+              {liveByLabor.has(pn.id) && <circle r={size * Math.SQRT2 + 12} className="pulse labor-pulse" />}
               {pn.p.status === 'active' && <rect x={-size - 7} y={-size - 7} width={(size + 7) * 2} height={(size + 7) * 2} className="halo" transform="rotate(45)" />}
               <rect x={-size} y={-size} width={size * 2} height={size * 2} transform="rotate(45)" style={{ stroke: col }} className="pn-body" />
               <rect
@@ -267,6 +270,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
               <div className="mono dim tip-meta">
                 {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} trials
               </div>
+              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ Claude session live · {liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
               {hovered.p.nextAction && <div className="tip-next">❧ {hovered.p.nextAction}</div>}
             </>
           ) : (
@@ -293,6 +297,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
         <span><i className="lg-tri" /> hero</span>
         <span><i className="lg-sq" /> relic</span>
         <span><i className="lg-hot" /> summoned ≤7d</span>
+        <span><i className="lg-live" /> at work now</span>
         {graph.hidden > 0 && <span className="faint">+{graph.hidden} shared {showShared ? 'not shown' : 'hidden'}</span>}
       </div>
     </div>

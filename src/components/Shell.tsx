@@ -24,12 +24,12 @@ export const VIEW_META: Record<View, { title: string; gr: string; sub: string }>
 };
 
 export function Rail() {
-  const { view, setView, state, live } = useStore();
+  const { view, setView, state, live, liveByLabor, liveByRelic } = useStore();
   const counts = useMemo(() => {
     const active = state?.projects.filter((p) => p.status === 'active').length ?? 0;
     const working = live.filter((l) => l.status === 'working').length;
-    return { operations: active, agents: working } as Partial<Record<View, number>>;
-  }, [state, live]);
+    return { operations: active, agents: working, skills: liveByRelic.size } as Partial<Record<View, number>>;
+  }, [state, live, liveByRelic]);
   return (
     <nav className="rail">
       <div className="rail-emblem" title={`A ${state?.config.realm ?? ''} work`}>
@@ -42,7 +42,7 @@ export function Rail() {
             <n.icon size={20} />
             <span className="rail-label">{n.label}</span>
             <span className="rail-gr gr">{n.gr}</span>
-            {counts[n.id] ? <span className={cx('rail-badge mono', n.id === 'agents' && 'live')} title={n.id === 'agents' ? 'heroes in action' : undefined}>{counts[n.id]}</span> : null}
+            {counts[n.id] ? <span className={cx('rail-badge mono', (n.id === 'agents' || n.id === 'skills' || (n.id === 'operations' && liveByLabor.size > 0)) && 'live')} title={n.id === 'agents' ? 'heroes in action' : n.id === 'skills' ? 'relics in use' : n.id === 'operations' && liveByLabor.size ? `${liveByLabor.size} labor(s) with a live Claude session` : undefined}>{counts[n.id]}</span> : null}
           </button>
         ))}
       </div>

@@ -19,9 +19,10 @@ function readiness(u: AnyUnit): { label: string; cls: string } {
 }
 
 function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
-  const { act, refreshUnits, toast, liveByHero } = useStore();
+  const { act, refreshUnits, toast, liveByHero, liveByRelic } = useStore();
   const l = kind === 'agents' ? liveByHero.get(u.id) : undefined;
-  const r = l?.status === 'working' ? { label: 'IN ACTION', cls: 'deployed live' } : readiness(u);
+  const rl = kind === 'skills' ? liveByRelic.get(u.id) : undefined;
+  const r = l?.status === 'working' ? { label: 'IN ACTION', cls: 'deployed live' } : rl ? { label: 'IN USE', cls: 'deployed live' } : readiness(u);
   return (
     <article className={cx('ucard cut', kind, r.cls)}>
       <div className="row ucard-top">
@@ -43,6 +44,7 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
         </div>
       </div>
       {l?.status === 'working' && <div className="ucard-live mono ellipsis">⚡ {l.lastAction ?? l.description}</div>}
+      {rl && <div className="ucard-live mono ellipsis">⚡ used {ago(rl.at)} ago{rl.where ? ` · ${rl.where.replace(/\\/g, '/').split('/').filter(Boolean).pop()}` : ''}</div>}
       <p className="ucard-desc">{u.description || <span className="faint">No tale told of this one.</span>}</p>
       {u.tools && u.tools.length > 0 && (
         <div className="row wrap ucard-tools">

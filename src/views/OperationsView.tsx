@@ -19,12 +19,13 @@ export function useSignalsFor() {
 }
 
 function ProjectCard({ p }: { p: Project }) {
-  const { openProject } = useStore();
+  const { openProject, liveByLabor } = useStore();
+  const live = liveByLabor.get(p.id);
   const sig = useSignalsFor()(p);
   const pr = progress(p);
   const next = p.nextAction ?? p.tasks.find((t) => t.status === 'doing')?.title ?? p.tasks.find((t) => t.status === 'todo')?.title;
   return (
-    <article className={cx('pcard cut', `st-${p.status}`)} onClick={() => openProject(p.id)}>
+    <article className={cx('pcard cut', `st-${p.status}`, live && 'live')} onClick={() => openProject(p.id)}>
       <div className="pcard-top">
         <span className="mono red pcard-code">{p.codename}</span>
         <span className="grow" />
@@ -32,6 +33,12 @@ function ProjectCard({ p }: { p: Project }) {
         <StatusChip status={p.status} />
       </div>
       <h4 className="pcard-name">{p.name}</h4>
+      {live && (
+        <div className="live-line mono ellipsis">
+          <span className="live-dot" aria-hidden />
+          Claude session live · {live.lastAction ?? 'working'}
+        </div>
+      )}
       <p className="pcard-desc clamp-2">{p.description || <span className="faint">No tale told yet.</span>}</p>
       <div className="pcard-progress">
         <Meter value={pr.pct} segments={28} tone={p.status === 'done' ? 'cyan' : p.status === 'paused' ? 'amber' : 'red'} />

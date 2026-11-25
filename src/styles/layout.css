@@ -932,3 +932,11 @@
 .ucard.live { --edge-c: var(--hl-c); }
 .ready.live { color: var(--hl-c); }
 .ucard-live { font-size: 11.5px; color: var(--hl-c); }
+
+/* ---------- labors with a live Claude session ---------- */
+.live-line { display: flex; align-items: center; font-size: 11.5px; color: var(--hl-c); min-width: 0; }
+.pcard.live, .company.live { box-shadow: 0 0 0 1px rgb(var(--hl) / 0.55), 0 0 24px rgb(var(--hl) / 0.12); }
+.topo .pnode.live .pn-body { stroke: var(--hl-c) !important; }
+.topo .labor-pulse { fill: none; stroke: var(--hl-c); stroke-width: 1.2; animation: labor-pulse 2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes labor-pulse { 0% { opacity: 0.9; transform: scale(0.75); } 100% { opacity: 0; transform: scale(1.25); } }
+.topo-legend .lg-live { border-radius: 50%; border-color: var(--hl-c); background: var(--hl-c); box-shadow: 0 0 6px var(--hl-c); }

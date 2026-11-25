@@ -179,6 +179,27 @@ export interface LiveAgent {
   lastAction?: string;
 }
 
+/** A Claude Code session written to in the last few minutes, and the folder it works in. */
+export interface LiveSession {
+  id: string;
+  cwd: string;
+  lastAt: string;
+  lastAction?: string;
+}
+
+/** A skill or /slash command used in the last few minutes. `where`: the session folder, or the hero that used it. */
+export interface LiveRelic {
+  name: string;
+  at: string;
+  where: string;
+}
+
+export interface LiveState {
+  agents: LiveAgent[];
+  sessions: LiveSession[];
+  relics: LiveRelic[];
+}
+
 export interface GithubRepo {
   fullName: string;
   name: string;

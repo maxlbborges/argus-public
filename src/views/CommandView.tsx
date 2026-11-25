@@ -42,18 +42,25 @@ function since(iso?: string): string {
 }
 
 function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
-  const { openProject, liveByHero } = useStore();
+  const { openProject, liveByHero, liveByLabor } = useStore();
+  const session = liveByLabor.get(p.id);
   const now = Date.now();
   const doing = p.tasks.find((t) => t.status === 'doing');
   const next = p.nextAction ?? doing?.title ?? p.tasks.find((t) => t.status === 'todo')?.title;
   return (
-    <article className={cx('company', `st-${p.status}`)} onClick={() => openProject(p.id)}>
+    <article className={cx('company', `st-${p.status}`, session && 'live')} onClick={() => openProject(p.id)}>
       <div className="company-head">
         <span className="pcard-code red">{p.codename}</span>
         <span className="company-name ellipsis">{p.name}</span>
         <span className="grow" />
         <StatusChip status={p.status} />
       </div>
+      {session && (
+        <div className="live-line mono ellipsis">
+          <span className="live-dot" aria-hidden />
+          Claude session live · {session.lastAction ?? 'working'}
+        </div>
+      )}
       {next && (
         <div className="company-next ellipsis">
           <span className="red">❧</span> {next}
@@ -96,7 +103,7 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
 }
 
 export function CommandView() {
-  const { state, agents, skills, discovered, telemetry, openProject, act, live } = useStore();
+  const { state, agents, skills, discovered, telemetry, openProject, act, live, liveSessions, liveByLabor } = useStore();
   // re-render every second while someone is working, so the timers tick
   const [, tick] = useState(0);
   const anyWorking = live.some((l) => l.status === 'working');
@@ -175,6 +182,8 @@ export function CommandView() {
   const workingCount = live.filter((l) => l.status === 'working').length;
   // runs that belong to no hero at all (an older run of a hero who is working again is not a stray)
   const strays = live.filter((l) => !heroForLive(l, agents));
+  const labored = new Set([...liveByLabor.values()].map((l) => l.id));
+  const straySessions = liveSessions.filter((l) => !labored.has(l.id));
   const omensToday = signals.filter((s) => Date.now() - new Date(s.at).getTime() < DAY_MS).length;
 
   const byStatus = STATUS_ORDER.map((s) => ({ s, n: projects.filter((p) => p.status === s).length }));
@@ -269,7 +278,7 @@ export function CommandView() {
             ))}
           </div>
         )}
-        {strays.length > 0 && (
+        {(strays.length > 0 || straySessions.length > 0) && (
           <div className="strays">
             <span className="label">Also at work, outside any company</span>
             <ul>
@@ -279,6 +288,16 @@ export function CommandView() {
                   <span className="mono stray-type">{l.agentType}</span>
                   <span className="grow ellipsis">{l.description}</span>
                   <span className="mono dim">{l.status === 'working' ? since(l.startedAt) : `${ago(l.lastAt)} ago`}</span>
+                </li>
+              ))}
+              {straySessions.map((l) => (
+                <li key={l.id} className="stray working">
+                  <span className="live-dot" aria-hidden />
+                  <span className="mono stray-type">session</span>
+                  <span className="grow ellipsis">
+                    {l.cwd.replace(/\\/g, '/').split('/').filter(Boolean).slice(-2).join('/')} <span className="dim">· {l.lastAction ?? 'working'}</span>
+                  </span>
+                  <span className="mono dim">{ago(l.lastAt)}</span>
                 </li>
               ))}
             </ul>

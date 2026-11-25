@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { LiveAgent } from '../shared/types.ts';
+import type { LiveAgent, LiveRelic, LiveSession, LiveState } from '../shared/types.ts';
 import { CLAUDE_DIR } from './claude.ts';
 import { readDirSafe } from './util.ts';
 
@@ -11,6 +11,10 @@ import { readDirSafe } from './util.ts';
  *   ~/.claude/projects/<encoded-cwd>/<session-id>/subagents/agent-<id>.meta.json   (agentType, description, finished)
  *   ~/.claude/projects/<encoded-cwd>/<session-id>/subagents/agent-<id>.jsonl       (its transcript, appended as it works)
  * An unfinished agent whose transcript was written recently is "working"; a finished one is "returned" for a while.
+ *
+ * Main sessions live one level up (~/.claude/projects/<encoded-cwd>/<session-id>.jsonl): one written in the last
+ * few minutes is a live session in its working folder (the last "cwd" it recorded). Skill calls and /slash commands
+ * found near the end of any live transcript are relics in use.
  * Read-only, local only.
  */
 
@@ -18,6 +22,11 @@ import { readDirSafe } from './util.ts';
 const STALE_MS = 10 * 60_000;
 /** How long a finished agent stays on the board as "returned". */
 const RETURNED_MS = 30 * 60_000;
+/** A main session written within this window counts as live. */
+const SESSION_LIVE_MS = 3 * 60_000;
+/** A relic (skill / slash command) used within this window counts as in use. */
+const RELIC_LIVE_MS = 10 * 60_000;
+const COMMAND_RE = /<command-name>\/?([\w:.-]+)<\/command-name>/g;
 
 async function readSlice(file: string, from: 'head' | 'tail', bytes: number): Promise<string> {
   let fh: fs.promises.FileHandle | undefined;
@@ -64,7 +73,76 @@ function firstTimestamp(head: string): string | undefined {
   return head.match(/"timestamp"\s*:\s*"([^"]+)"/)?.[1];
 }
 
-export async function readLiveAgents(): Promise<LiveAgent[]> {
+/** Skill calls and /slash commands near the end of a transcript, newer than `since`. */
+export function relicsIn(tail: string, since: number, where: string): LiveRelic[] {
+  const out: LiveRelic[] = [];
+  for (const line of tail.split('\n')) {
+    const hasSkill = line.includes('"Skill"') && line.includes('"tool_use"');
+    const hasCmd = line.includes('<command-name>');
+    if (!hasSkill && !hasCmd) continue;
+    const at = line.match(/"timestamp"\s*:\s*"([^"]+)"/)?.[1];
+    if (!at || new Date(at).getTime() < since) continue;
+    if (hasSkill) {
+      try {
+        const content = JSON.parse(line)?.message?.content;
+        if (Array.isArray(content))
+          for (const c of content) if (c?.type === 'tool_use' && c.name === 'Skill' && (c.input?.skill || c.input?.command)) out.push({ name: String(c.input.skill ?? c.input.command), at, where });
+      } catch {
+        /* cut line */
+      }
+    }
+    if (hasCmd) for (const m of line.matchAll(COMMAND_RE)) out.push({ name: m[1]!, at, where });
+  }
+  return out;
+}
+
+function lastCwd(tail: string): string | undefined {
+  const all = [...tail.matchAll(/"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/g)];
+  const raw = all.pop()?.[1];
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(`"${raw}"`);
+  } catch {
+    return raw;
+  }
+}
+
+/** Everything at work: subagents, live sessions, relics in use. */
+export async function readLive(): Promise<LiveState> {
+  const now = Date.now();
+  const sessions: LiveSession[] = [];
+  const relics: LiveRelic[] = [];
+  const projectsDir = path.join(CLAUDE_DIR, 'projects');
+  for (const proj of await readDirSafe(projectsDir)) {
+    if (!proj.isDirectory()) continue;
+    const projDir = path.join(projectsDir, proj.name);
+    for (const f of await readDirSafe(projDir)) {
+      if (!f.isFile() || !f.name.endsWith('.jsonl')) continue;
+      const file = path.join(projDir, f.name);
+      let mtime: number;
+      try {
+        mtime = (await fs.promises.stat(file)).mtimeMs;
+      } catch {
+        continue;
+      }
+      if (now - mtime > RELIC_LIVE_MS) continue;
+      const tail = await readSlice(file, 'tail', 256 * 1024);
+      const cwd = lastCwd(tail);
+      if (now - mtime <= SESSION_LIVE_MS && cwd) {
+        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: new Date(mtime).toISOString(), lastAction: lastAction(tail) });
+      }
+      relics.push(...relicsIn(tail, now - RELIC_LIVE_MS, cwd ?? ''));
+    }
+  }
+  const agents = await readLiveAgents(relics, now - RELIC_LIVE_MS);
+  // newest use of each relic only
+  const byName = new Map<string, LiveRelic>();
+  for (const r of relics) if (!byName.has(r.name) || r.at > byName.get(r.name)!.at) byName.set(r.name, r);
+  return { agents, sessions: sessions.sort((a, b) => b.lastAt.localeCompare(a.lastAt)), relics: [...byName.values()] };
+}
+
+/** `relics`/`since`: also collect relics used inside working subagents. */
+export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promise<LiveAgent[]> {
   const now = Date.now();
   const out: LiveAgent[] = [];
   const projectsDir = path.join(CLAUDE_DIR, 'projects');
@@ -95,6 +173,7 @@ export async function readLiveAgents(): Promise<LiveAgent[]> {
         if (status === 'working' && age > STALE_MS) continue;
         if (status === 'returned' && age > RETURNED_MS) continue;
         const [head, tail] = await Promise.all([readSlice(transcript, 'head', 4096), readSlice(transcript, 'tail', 96 * 1024)]);
+        if (status === 'working') relics.push(...relicsIn(tail, since, String(meta.agentType ?? '')));
         out.push({
           id: `${sess.name}/${id}`,
           agentType: String(meta.agentType ?? 'unknown'),
