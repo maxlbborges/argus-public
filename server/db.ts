@@ -21,6 +21,11 @@ export const DEFAULT_CONFIG: Config = {
   githubUser: '',
   telemetry: true,
   bootSequence: true,
+  guild: [
+    { name: 'themis', role: 'Tests' },
+    { name: 'hephaestus', role: 'Forge' },
+    { name: 'atlas', role: 'Infrastructure' },
+  ],
 };
 
 function emptyDb(): DbShape {

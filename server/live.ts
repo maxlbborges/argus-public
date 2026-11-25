@@ -182,6 +182,7 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
           startedAt: firstTimestamp(head),
           lastAt: new Date(lastMs).toISOString(),
           lastAction: lastAction(tail),
+          cwd: lastCwd(head),
         });
       }
     }

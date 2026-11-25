@@ -2,9 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AgentUnit, DiscoveredProject, GithubState, LiveAgent, LiveRelic, LiveSession, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
 import { applyTheme, currentTheme } from './theme.ts';
 import { api } from './api.ts';
-import { heroForLive, normPath } from './lib.ts';
+import { heroForLive, LAST_EMPLOYED_MS, laborForWork, normPath } from './lib.ts';
 
 export type View = 'command' | 'operations' | 'agents' | 'skills' | 'log' | 'system';
+
+/** Where a hero is employed, as shown in Companies and on the map. */
+export interface Employment {
+  projectId: string;
+  state: 'working' | 'returned' | 'last';
+  task: string;
+  step?: string;
+  startedAt?: string;
+  at: string;
+}
 
 export interface Toast {
   id: number;
@@ -31,6 +41,8 @@ interface Store {
   /** Relic (skill unit id) → its use in the last few minutes. */
   liveByRelic: Map<string, LiveRelic>;
   liveRelics: LiveRelic[];
+  /** Hero (agent unit id) → where it is employed: working now, just returned, or its last task in the past day. */
+  employment: Map<string, Employment>;
   online: boolean;
   loading: { units: boolean; discovered: boolean; github: boolean };
   view: View;
@@ -243,6 +255,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return m;
   }, [live, units.agents]);
 
+  const employment = useMemo(() => {
+    const m = new Map<string, Employment>();
+    const projects = state?.projects ?? [];
+    const now = Date.now();
+    for (const a of units.agents) {
+      const l = liveByHero.get(a.id);
+      if (l) {
+        const p = laborForWork(l.cwd, l.description, projects);
+        if (p) m.set(a.id, { projectId: p.id, state: l.status, task: l.description, step: l.lastAction, startedAt: l.startedAt, at: l.lastAt });
+        continue;
+      }
+      const t = a.lastTask;
+      if (t && now - new Date(t.at).getTime() < LAST_EMPLOYED_MS) {
+        const p = laborForWork(t.cwd, t.description, projects);
+        if (p) m.set(a.id, { projectId: p.id, state: 'last', task: t.description, at: t.at });
+      }
+    }
+    return m;
+  }, [units.agents, liveByHero, state]);
+
   const liveByLabor = useMemo(() => {
     const m = new Map<string, LiveSession>();
     for (const p of state?.projects ?? []) {
@@ -270,11 +302,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
-      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, online, loading,
+      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading,
       view, setView, openProjectId, openProject, creating, setCreating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
     }),
-    [state, discovered, units, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, online, loading, view, setView, openProjectId, creating,
+    [state, discovered, units, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading, view, setView, openProjectId, creating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
   );
 

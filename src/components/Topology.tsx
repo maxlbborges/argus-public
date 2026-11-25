@@ -63,7 +63,7 @@ function HeroDoing({ u }: { u: Unit }) {
 }
 
 export function Topology({ showShared = false }: { showShared?: boolean }) {
-  const { state, agents, skills, openProject, liveByHero, liveByLabor, liveByRelic } = useStore();
+  const { state, agents, skills, openProject, liveByHero, liveByLabor, liveByRelic, employment } = useStore();
   const [hover, setHover] = useState<string | null>(null);
 
   const graph = useMemo(() => {
@@ -89,7 +89,11 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
     const attached = new Map<string, Unit[]>();
     const shared: Unit[] = [];
     for (const u of units) {
-      const parent = u.scope === 'project' && u.owner ? byName.get(u.owner.toLowerCase()) ?? byPathTail.get(u.owner.toLowerCase()) : undefined;
+      // a hero stands beside the labor it is employed on (working, just returned, or last day); else its own project's
+      const employedOn = u.kind === 'agent' ? employment.get(u.id)?.projectId : undefined;
+      const parent =
+        (employedOn ? pnodes.find((pn) => pn.id === employedOn) : undefined) ??
+        (u.scope === 'project' && u.owner ? byName.get(u.owner.toLowerCase()) ?? byPathTail.get(u.owner.toLowerCase()) : undefined);
       if (parent) attached.set(parent.id, [...(attached.get(parent.id) ?? []), u]);
       else shared.push(u);
     }
@@ -102,7 +106,9 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
       });
     }
     // anything at work is always on the map, even while shared heroes and relics are hidden
-    const isLive = (u: Unit) => (u.kind === 'agent' ? liveByHero.get(u.id)?.status === 'working' : liveByRelic.has(u.id));
+    const guildNames = new Set((state?.config.guild ?? []).map((g) => g.name.toLowerCase()));
+    // anything at work, and every guild hero, is always on the map
+    const isLive = (u: Unit) => (u.kind === 'agent' ? liveByHero.get(u.id)?.status === 'working' || guildNames.has(u.name.toLowerCase()) : liveByRelic.has(u.id));
     const top = (showShared ? shared : shared.filter(isLive))
       .sort((a, b) => (b.usage?.count ?? 0) - (a.usage?.count ?? 0) || a.name.localeCompare(b.name))
       .slice(0, MAX_SHARED);
@@ -121,7 +127,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
       unodes.push({ id: u.id, ...pt(a, { x: R2.x * 0.93, y: R2.y * 0.93 }), u, hot: isHot(u) });
     });
     return { pnodes, unodes, hidden: shared.length - top.length };
-  }, [state, agents, skills, showShared, liveByHero, liveByRelic]);
+  }, [state, agents, skills, showShared, liveByHero, liveByRelic, employment]);
 
   const linked = useMemo(() => {
     if (!hover) return null;

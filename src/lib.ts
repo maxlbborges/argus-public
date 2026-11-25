@@ -102,3 +102,23 @@ export function heroForLive(l: LiveAgent, agents: AgentUnit[]): AgentUnit | unde
     .sort((a, b) => (a.scope === 'project' ? 0 : 1) - (b.scope === 'project' ? 0 : 1));
   return named[0];
 }
+
+/**
+ * The labor a piece of work belongs to. A labor named in the task description (codename, name or folder name, as a
+ * whole word) wins, since it says what the work is about; otherwise the labor whose folder contains `cwd`, the
+ * folder the launching session was in.
+ */
+export function laborForWork(cwd: string | undefined, description: string, projects: Project[]): Project | undefined {
+  const desc = description.toLowerCase();
+  const word = (w: string) => w.length >= 3 && new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(desc);
+  const named = projects.find((p) => [p.codename, p.name, ...ownerKeys(p)].some((k) => word(k.toLowerCase())));
+  if (named) return named;
+  if (!cwd) return undefined;
+  const c = normPath(cwd);
+  return projects
+    .filter((p) => p.path && (c === normPath(p.path) || c.startsWith(normPath(p.path) + '/')))
+    .sort((a, b) => normPath(b.path).length - normPath(a.path).length)[0];
+}
+
+/** How long an idle hero stays shown under the labor it last worked on. */
+export const LAST_EMPLOYED_MS = 24 * 3600 * 1000;

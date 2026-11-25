@@ -42,8 +42,15 @@ function since(iso?: string): string {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
+/** The function a hero fills, from the guild in the Forge (e.g. themis → Tests). */
+function useRoles(): Map<string, string> {
+  const { state } = useStore();
+  return useMemo(() => new Map((state?.config.guild ?? []).map((g) => [g.name.toLowerCase(), g.role])), [state]);
+}
+
 function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
-  const { openProject, liveByHero, liveByLabor } = useStore();
+  const { openProject, liveByLabor, employment } = useStore();
+  const roles = useRoles();
   const session = liveByLabor.get(p.id);
   const now = Date.now();
   const doing = p.tasks.find((t) => t.status === 'doing');
@@ -70,46 +77,91 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
       {heroes.length ? (
         <ul className="crew">
           {heroes.map((h) => {
+            const e = employment.get(h.id);
+            const here = e?.projectId === p.id ? e : undefined;
+            const working = here?.state === 'working';
             const hot = !!h.usage?.last && now - new Date(h.usage.last).getTime() < WEEK_MS;
-            const l = liveByHero.get(h.id);
-            const working = l?.status === 'working';
+            const role = roles.get(h.name.toLowerCase());
             return (
-              <li key={h.id} className={cx('crew-hero', hot && 'hot', working && 'live', l?.status === 'returned' && 'returned')} title={l ? `${l.description}${l.agentType !== h.name ? ` (launched as ${l.agentType})` : ''}` : h.description}>
+              <li key={h.id} className={cx('crew-hero', hot && 'hot', working && 'live', here?.state === 'returned' && 'returned')} title={here?.task ?? h.description}>
                 <Sigil seed={h.id} size={26} />
                 <span className="crew-main">
                   <span className="crew-name">
                     {working && <span className="live-dot" aria-hidden />}
                     {h.name}
+                    {role && <span className="crew-role">{role}</span>}
                   </span>
-                  {working ? (
+                  {here ? (
                     <span className="crew-doing ellipsis">
-                      {l.description}
-                      {l.lastAction && <span className="dim"> · {l.lastAction}</span>}
+                      {here.state === 'working' ? '' : here.state === 'returned' ? `Returned ${ago(here.at)} ago: ` : `Last here ${ago(here.at)} ago: `}
+                      {here.task}
+                      {working && here.step && <span className="dim"> · {here.step}</span>}
                     </span>
-                  ) : l ? (
-                    <span className="crew-doing ellipsis">Last: {l.description} · returned {ago(l.lastAt)} ago</span>
                   ) : h.lastTask ? (
                     <span className="crew-doing ellipsis">Last: {h.lastTask.description} · {ago(h.lastTask.at)} ago</span>
                   ) : null}
                 </span>
                 <span className="crew-use mono">
-                  {working ? <b>IN ACTION · {since(l.startedAt)}</b> : h.usage ? `${h.usage.count}× · ${ago(h.usage.last)}` : 'not yet summoned'}
+                  {working ? <b>IN ACTION · {since(here.startedAt)}</b> : h.usage ? `${h.usage.count}× · ${ago(h.usage.last)}` : 'not yet summoned'}
                 </span>
               </li>
             );
           })}
         </ul>
       ) : (
-        <div className="crew-empty mono">
-          No company yet. Put agents in {p.path ? <b>{p.path.replace(/\\/g, '/').split('/').pop()}/.claude/agents/</b> : 'the labor\'s .claude/agents/ (set a local path first)'}
-        </div>
+        <div className="crew-empty mono">No hero has worked here in the past day.</div>
       )}
     </article>
   );
 }
 
+/** Your guild: every hero who serves all labors, its function, and where it is right now. */
+function Guild() {
+  const { state, agents, employment, openProject } = useStore();
+  const guild = state?.config.guild ?? [];
+  if (!guild.length) return null;
+  const projects = state?.projects ?? [];
+  return (
+    <div className="guild">
+      {guild.map((g) => {
+        const hero = agents.filter((a) => a.name.toLowerCase() === g.name.toLowerCase()).sort((a, b) => (a.scope === 'user' ? 0 : 1) - (b.scope === 'user' ? 0 : 1))[0];
+        const e = hero ? employment.get(hero.id) : undefined;
+        const labor = e ? projects.find((p) => p.id === e.projectId) : undefined;
+        return (
+          <button
+            key={g.name}
+            className={cx('guild-hero', e?.state === 'working' && 'live', !hero && 'missing')}
+            onClick={() => labor && openProject(labor.id)}
+            title={hero?.description ?? `No agent named ${g.name} in ~/.claude/agents`}
+          >
+            <Sigil seed={hero?.id ?? g.name} size={34} />
+            <span className="guild-main">
+              <span className="guild-name">
+                {e?.state === 'working' && <span className="live-dot" aria-hidden />}
+                {g.name}
+              </span>
+              <span className="guild-role">{g.role}</span>
+              <span className="guild-where ellipsis">
+                {!hero
+                  ? 'not found in ~/.claude/agents'
+                  : e && labor
+                    ? e.state === 'working'
+                      ? <>Working on <b>{labor.codename}</b>{e.step ? ` · ${e.step}` : ''}</>
+                      : e.state === 'returned'
+                        ? <>Returned from <b>{labor.codename}</b> · {ago(e.at)} ago</>
+                        : <>Last on <b>{labor.codename}</b> · {ago(e.at)} ago</>
+                    : 'Idle'}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function CommandView() {
-  const { state, agents, skills, discovered, telemetry, openProject, act, live, liveSessions, liveByLabor } = useStore();
+  const { state, agents, skills, discovered, telemetry, openProject, act, live, liveSessions, liveByLabor, employment } = useStore();
   // re-render every second while someone is working, so the timers tick
   const [, tick] = useState(0);
   const anyWorking = live.some((l) => l.status === 'working');
@@ -179,10 +231,14 @@ export function CommandView() {
       .filter((p) => p.status !== 'done')
       .map((p) => {
         const keys = ownerKeys(p);
-        return { p, heroes: agents.filter((a) => a.scope === 'project' && keys.has((a.owner ?? '').toLowerCase())) };
+        // the labor's own project-scoped heroes, plus any hero employed on it right now or in the past day
+        const own = agents.filter((a) => a.scope === 'project' && keys.has((a.owner ?? '').toLowerCase()));
+        const employed = agents.filter((a) => employment.get(a.id)?.projectId === p.id && !own.includes(a));
+        const busyFirst = (a: AgentUnit) => ({ working: 0, returned: 1, last: 2 })[employment.get(a.id)?.state ?? 'last'];
+        return { p, heroes: [...employed.sort((x, y) => busyFirst(x) - busyFirst(y)), ...own] };
       })
       .sort((a, b) => (b.heroes.length ? 1 : 0) - (a.heroes.length ? 1 : 0) || rank[a.p.status] - rank[b.p.status] || PRIO_WEIGHT[a.p.priority] - PRIO_WEIGHT[b.p.priority]);
-  }, [projects, agents]);
+  }, [projects, agents, employment]);
   const enlisted = companies.reduce((n, c) => n + c.heroes.length, 0);
   const enlistedHot = companies.reduce((n, c) => n + c.heroes.filter((h) => h.usage?.last && Date.now() - new Date(h.usage.last).getTime() < WEEK_MS).length, 0);
   const workingCount = live.filter((l) => l.status === 'working').length;
@@ -272,10 +328,11 @@ export function CommandView() {
               <span className="live-dot" aria-hidden /> {workingCount} {workingCount === 1 ? 'hero' : 'heroes'} in action
             </span>
           ) : (
-            <span className="label">each labor and the heroes in its .claude/agents</span>
+            <span className="label">your guild, and each labor with the heroes employed on it</span>
           )
         }
       >
+        <Guild />
         {companies.length === 0 ? (
           <div className="empty">NO LABORS UNDER WAY</div>
         ) : (

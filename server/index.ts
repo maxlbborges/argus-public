@@ -141,6 +141,14 @@ app.put(
       if (typeof b.githubUser === 'string') set('githubUser', text(b.githubUser, 60));
       if (typeof b.telemetry === 'boolean') set('telemetry', b.telemetry);
       if (typeof b.bootSequence === 'boolean') set('bootSequence', b.bootSequence);
+      if (Array.isArray(b.guild))
+        set(
+          'guild',
+          b.guild
+            .map((g) => ({ name: text((g as { name?: unknown })?.name, 60).toLowerCase(), role: text((g as { role?: unknown })?.role, 40) }))
+            .filter((g) => g.name)
+            .slice(0, 20),
+        );
       if (changed.length === 1 && changed[0] === 'theme') log('system', `Glaze changed → ${c.theme.toUpperCase()}`);
       else if (changed.length) log('system', `Forge settings recast: ${changed.join(', ')}`);
     });
@@ -392,19 +400,19 @@ function withUsage<T extends { name: string; owner?: string; scope: string; usag
  * counts for that hero, preferring project-scoped heroes. Same rule as heroForLive() in the UI.
  * Either way, the newest matching run's description becomes the hero's `lastTask`.
  */
-function creditNamedRuns<T extends { name: string; scope: string; usage?: { count: number; last?: string }; lastTask?: { description: string; at: string } }>(
+function creditNamedRuns<T extends { name: string; scope: string; usage?: { count: number; last?: string }; lastTask?: { description: string; at: string; cwd?: string } }>(
   items: T[],
-  runs: { agentType: string; description: string; at: string }[],
+  runs: { agentType: string; description: string; at: string; cwd?: string }[],
 ): T[] {
   const byName = new Map(items.map((i) => [i.name.toLowerCase(), i]));
   const extra = new Map<T, { count: number; last?: string }>();
-  const lastTask = new Map<T, { description: string; at: string }>();
+  const lastTask = new Map<T, { description: string; at: string; cwd?: string }>();
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const matchers = items.filter((i) => i.name.length >= 3).map((i) => ({ i, re: new RegExp(`\\b${esc(i.name.toLowerCase())}\\b`) }));
-  const remember = (i: T, r: { description: string; at: string }) => {
+  const remember = (i: T, r: { description: string; at: string; cwd?: string }) => {
     if (!r.description) return;
     const prev = lastTask.get(i);
-    if (!prev || r.at > prev.at) lastTask.set(i, { description: r.description, at: r.at });
+    if (!prev || r.at > prev.at) lastTask.set(i, { description: r.description, at: r.at, cwd: r.cwd });
   };
   for (const r of runs) {
     const own = byName.get(r.agentType.toLowerCase());

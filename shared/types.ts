@@ -64,6 +64,18 @@ export interface Config {
   /** Read Claude Code session transcripts to count agent / skill usage. */
   telemetry: boolean;
   bootSequence: boolean;
+  /**
+   * Your guild: the heroes who serve every labor, and the function each one fills.
+   * They live in ~/.claude/agents; ARGUS places each under the labor it is employed on.
+   */
+  guild: GuildHero[];
+}
+
+export interface GuildHero {
+  /** Agent name, e.g. "themis". */
+  name: string;
+  /** Its function, e.g. "Tests". */
+  role: string;
 }
 
 export interface ActivityEvent {
@@ -151,7 +163,7 @@ export interface AgentUnit {
   modifiedAt?: string;
   usage?: UsageStat;
   /** The task description of its most recent run, e.g. "Themis checks Example App lint, types, unit tests". */
-  lastTask?: { description: string; at: string };
+  lastTask?: { description: string; at: string; cwd?: string };
 }
 
 export interface SkillUnit {
@@ -183,7 +195,7 @@ export interface Telemetry {
   agents: Record<string, UsageStat>;
   skills: Record<string, UsageStat>;
   /** Every subagent launch seen, newest last: lets a generic launch ("general-purpose") whose description names a hero count for that hero. */
-  agentRuns: { agentType: string; description: string; at: string }[];
+  agentRuns: { agentType: string; description: string; at: string; cwd?: string }[];
   sessions: SessionSignal[];
   generatedAt: string;
 }
@@ -202,6 +214,8 @@ export interface LiveAgent {
   lastAt: string;
   /** Its most recent tool call, e.g. "Bash · Run the E2E suite". */
   lastAction?: string;
+  /** The folder the session that launched it was working in. */
+  cwd?: string;
 }
 
 /** A Claude Code session written to in the last few minutes, and the folder it works in. */

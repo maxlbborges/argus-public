@@ -37,6 +37,7 @@ export function SystemView() {
     githubUser: c.githubUser,
     telemetry: c.telemetry,
     bootSequence: c.bootSequence,
+    guild: (c.guild ?? []).map((g) => `${g.name}: ${g.role}`).join('\n'),
   });
   type Form = ReturnType<typeof fromCfg>;
   const [f, setF] = useState<Form | null>(null);
@@ -82,6 +83,10 @@ export function SystemView() {
       githubUser: f.githubUser,
       telemetry: f.telemetry,
       bootSequence: f.bootSequence,
+      guild: lines(f.guild).map((l) => {
+        const [name, ...rest] = l.split(':');
+        return { name: (name ?? '').trim(), role: rest.join(':').trim() };
+      }),
     };
     try {
       const { config, changed } = await api.saveConfig(patch);
@@ -156,6 +161,11 @@ export function SystemView() {
               <span className="label">Extra relic paths</span>
               <textarea className="textarea" rows={Math.max(3, lines(f.extraSkillPaths).length + 1)} value={f.extraSkillPaths} onChange={(e) => set('extraSkillPaths', e.target.value)} placeholder="~/my-skills" />
               <span className="mono faint hint">Folders of skills (each with SKILL.md)</span>
+            </label>
+            <label className="field" style={{ gridColumn: '1 / -1' }}>
+              <span className="label">The guild: heroes who serve every labor, one per line as name: function</span>
+              <textarea className="textarea" rows={Math.max(3, lines(f.guild).length + 1)} value={f.guild} onChange={(e) => set('guild', e.target.value)} placeholder={'themis: Tests\nhephaestus: Forge\natlas: Infrastructure'} />
+              <span className="mono faint hint">Each name is an agent in ~/.claude/agents. ARGUS places each hero under the labor it is employed on, and always keeps the guild on the map.</span>
             </label>
             <label className="field">
               <span className="label">GitHub user</span>

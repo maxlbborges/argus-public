@@ -35,7 +35,7 @@ npm start            # API + built UI together on http://localhost:7077
 
 | View | Ἑλληνικά | What it shows |
 | --- | --- | --- |
-| **Agora** | ἀγορά | Tallies, the **map of the world** (you at the omphalos, labors on the inner ring, each labor's own heroes on the outer ring; shared heroes and relics appear with **Show shared**), trials at hand across all labors, **Companies** (each labor and the heroes in its `.claude/agents`, with how often and how recently each was summoned), tidings, and git + Claude-session omens |
+| **Agora** | ἀγορά | Tallies, the **map of the world** (you at the omphalos, labors on the inner ring, each labor's own heroes on the outer ring; shared heroes and relics appear with **Show shared**), trials at hand across all labors, **Companies** (your guild with each hero's function and whereabouts, then each labor with the heroes employed on it), tidings, and git + Claude-session omens |
 | **Labors** | ἆθλοι | Project cards (status, priority, progress, next action, git branch, Claude sessions). Click one to unroll its scroll: edit everything, manage its trials. Below: **unclaimed lands** (repos found on disk) and **Hermes** (GitHub) |
 | **Heroes** | ἥρωες | Your agents, each with a seal, scope, model, tools and how often they were summoned |
 | **Relics** | κειμήλια | Your skills, same treatment |
@@ -52,7 +52,8 @@ npm start            # API + built UI together on http://localhost:7077
 | Labor | Project |
 | Trial | Task |
 | Hero | Claude agent |
-| Company | The heroes that belong to one labor (agents in its `.claude/agents/`) |
+| Guild | Your heroes who serve every labor (agents in `~/.claude/agents/`), each with a function: by default themis = Tests, hephaestus = Forge, atlas = Infrastructure. Edit it in the Forge |
+| Company | The heroes employed on one labor: working on it now, just returned from it, or last worked on it in the past day (plus any agents in the labor's own `.claude/agents/`) |
 | Relic | Claude skill |
 | Archon | You (the `operator` setting) |
 | Realm | Who "presents" the app in the intro, `TERRA` by default |
@@ -127,3 +128,10 @@ Theme colors are RGB-triplet CSS variables at the top of `src/styles/theme.css`.
 
 Fonts: **Cinzel** (inscription capitals, Latin only) for headings and labels, **EB Garamond** for body text and all
 Greek, **JetBrains Mono** for paths and numbers.
+
+### How ARGUS knows where a hero is employed
+
+ARGUS matches each run to a labor: first a labor named in the task description ("Themis checks **Example App** lint…"),
+otherwise the labor whose folder the launching Claude session was working in. A hero working now, or back within
+30 minutes, or whose last task was in the past day, stands beside that labor on the map and in its company. Guild
+heroes are always on the map, even with shared heroes hidden.
