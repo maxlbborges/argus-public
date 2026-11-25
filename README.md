@@ -142,6 +142,9 @@ there, and for 30 minutes after it returns. After that it goes back to the outer
 
 - **Heroes** are matched to a labor by the labor named in their task ("Themis checks **Example App** lint…"), else by
   the folder the launching session was in.
+- A **session** counts as at work only while it is mid-turn: its last conversation line is a prompt, a tool call or a
+  tool result (from the last 15 minutes). A session whose reply ended its turn is waiting for you, not working. File
+  times are ignored, because Claude Code also writes bookkeeping lines into idle sessions.
 - **Prometheus** (the main session) is matched by the folder the session is working in first, and by its latest
   prompt only when that folder belongs to no labor, since prompts often mention other projects.
 

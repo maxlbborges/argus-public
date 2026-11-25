@@ -22,8 +22,13 @@ import { readDirSafe } from './util.ts';
 const STALE_MS = 10 * 60_000;
 /** How long a finished agent stays on the board as "returned". */
 const RETURNED_MS = 30 * 60_000;
-/** A main session written within this window counts as live. */
-const SESSION_LIVE_MS = 3 * 60_000;
+/**
+ * A session mid-turn whose last conversation line is older than this is treated as abandoned (closed or crashed).
+ * Generous, because a long tool call (a full E2E suite) writes nothing until it finishes.
+ */
+const SESSION_STALE_MS = 15 * 60_000;
+/** Bookkeeping lines Claude Code writes when a turn ends. */
+const TURN_END = new Set(['turn_duration', 'stop_hook_summary', 'away_summary']);
 /** A relic (skill / slash command) used within this window counts as in use. */
 const RELIC_LIVE_MS = 10 * 60_000;
 const COMMAND_RE = /<command-name>\/?([\w:.-]+)<\/command-name>/g;
@@ -119,6 +124,40 @@ function lastPrompt(tail: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Is the session mid-turn? Decided from conversation lines only: Claude Code also appends bookkeeping lines
+ * (artifact ledgers, data-flow records, PR links…) to idle sessions, so the file's modified time means nothing.
+ * Idle when the last assistant reply ended its turn or a turn-end marker follows it; working when the last
+ * conversation line is a prompt, a tool call or a tool result.
+ */
+export function turnState(tail: string): { working: boolean; at?: string } {
+  const lines = tail.split('\n');
+  let ended = false;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!;
+    if (!line.startsWith('{')) continue;
+    let obj: { type?: string; subtype?: string; timestamp?: string; isSidechain?: boolean; message?: { stop_reason?: string | null; content?: unknown } };
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (obj.type === 'system' && obj.subtype && TURN_END.has(obj.subtype)) {
+      ended = true;
+      continue;
+    }
+    if ((obj.type !== 'user' && obj.type !== 'assistant') || obj.isSidechain) continue;
+    if (ended) return { working: false, at: obj.timestamp };
+    if (obj.type === 'assistant') {
+      const content = obj.message?.content;
+      const callsTool = Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === 'tool_use');
+      if (!callsTool && obj.message?.stop_reason === 'end_turn') return { working: false, at: obj.timestamp };
+    }
+    return { working: true, at: obj.timestamp };
+  }
+  return { working: false };
+}
+
 function lastCwd(tail: string): string | undefined {
   const all = [...tail.matchAll(/"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/g)];
   const raw = all.pop()?.[1];
@@ -148,13 +187,14 @@ export async function readLive(): Promise<LiveState> {
       } catch {
         continue;
       }
-      if (now - mtime > RELIC_LIVE_MS) continue;
+      if (now - mtime > Math.max(RELIC_LIVE_MS, SESSION_STALE_MS)) continue;
       const tail = await readSlice(file, 'tail', 256 * 1024);
       const cwd = lastCwd(tail);
-      if (now - mtime <= SESSION_LIVE_MS && cwd) {
+      const turn = turnState(tail);
+      if (cwd && turn.working && turn.at && now - new Date(turn.at).getTime() <= SESSION_STALE_MS) {
         // long tool output can push the last request far back; look further only when the short tail doesn't have it
         const prompt = lastPrompt(tail) ?? lastPrompt(await readSlice(file, 'tail', 4 * 1024 * 1024));
-        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: new Date(mtime).toISOString(), lastAction: lastAction(tail), prompt });
+        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: turn.at, lastAction: lastAction(tail), prompt });
       }
       relics.push(...relicsIn(tail, now - RELIC_LIVE_MS, cwd ?? ''));
     }
