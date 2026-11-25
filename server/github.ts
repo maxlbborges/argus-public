@@ -1,7 +1,7 @@
 import type { GithubRepo, GithubState } from '../shared/types.ts';
 
 /**
- * GitHub uplink. With GITHUB_TOKEN (in .env) we list your own repos incl. private ones;
+ * GitHub link (shown as the Messenger, after Hermes). With GITHUB_TOKEN (in .env) we list your own repos incl. private ones;
  * with only a username we fall back to public repos (60 req/h unauthenticated limit).
  */
 export async function fetchGithub(user: string): Promise<GithubState> {
@@ -11,7 +11,7 @@ export async function fetchGithub(user: string): Promise<GithubState> {
 
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'tenshu-orchestrator',
+    'User-Agent': 'argus-orchestrator',
     'X-GitHub-Api-Version': '2022-11-28',
   };
   if (token) headers.Authorization = `Bearer ${token}`;

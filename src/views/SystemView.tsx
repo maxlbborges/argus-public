@@ -28,8 +28,8 @@ export function SystemView() {
   const cfg = state?.config;
   const fromCfg = (c: Config) => ({
     operator: c.operator,
-    corpName: c.corpName,
-    corpJp: c.corpJp,
+    realm: c.realm,
+    realmGr: c.realmGr,
     scanRoots: c.scanRoots.join('\n'),
     scanDepth: c.scanDepth,
     extraAgentPaths: c.extraAgentPaths.join('\n'),
@@ -37,6 +37,7 @@ export function SystemView() {
     githubUser: c.githubUser,
     telemetry: c.telemetry,
     bootSequence: c.bootSequence,
+    guild: (c.guild ?? []).map((g) => `${g.name}: ${g.role}${g.session ? ' (session)' : ''}`).join('\n'),
   });
   type Form = ReturnType<typeof fromCfg>;
   const [f, setF] = useState<Form | null>(null);
@@ -73,8 +74,8 @@ export function SystemView() {
     setPhase('saving');
     const patch: Partial<Config> = {
       operator: f.operator,
-      corpName: f.corpName,
-      corpJp: f.corpJp,
+      realm: f.realm,
+      realmGr: f.realmGr,
       scanRoots: lines(f.scanRoots),
       scanDepth: Number(f.scanDepth) || 2,
       extraAgentPaths: lines(f.extraAgentPaths),
@@ -82,6 +83,12 @@ export function SystemView() {
       githubUser: f.githubUser,
       telemetry: f.telemetry,
       bootSequence: f.bootSequence,
+      guild: lines(f.guild).map((l) => {
+        const [name, ...rest] = l.split(':');
+        const role = rest.join(':').trim();
+        const session = /\(session\)\s*$/i.test(role);
+        return { name: (name ?? '').trim(), role: role.replace(/\s*\(session\)\s*$/i, ''), ...(session ? { session: true } : {}) };
+      }),
     };
     try {
       const { config, changed } = await api.saveConfig(patch);
@@ -89,7 +96,7 @@ export function SystemView() {
       const next = fromCfg(config);
       baseline.current = JSON.stringify(next);
       setF(next);
-      if (changed.length) toast({ title: 'CONFIGURATION COMMITTED', body: changed.join(', '), tone: 'ok' });
+      if (changed.length) toast({ title: 'RECAST IN THE FORGE', body: changed.join(', '), tone: 'ok' });
       setPhase('sweeping');
       const r = await rescanAll();
       await refreshState();
@@ -98,7 +105,7 @@ export function SystemView() {
         setPhase('done');
       } else {
         setPhase('error');
-        setError('Sweep failed — is the core still running?');
+        setError('Survey failed. Is Argus still awake (the API running)?');
       }
     } catch (err) {
       setPhase('error');
@@ -110,19 +117,19 @@ export function SystemView() {
   return (
     <div className="view system rise">
       <div className="sys-grid">
-        <Panel title="Core configuration" jp="中枢設定">
+        <Panel title="The anvil" gr="ἄκμων">
           <div className="grid-2">
             <label className="field">
-              <span className="label">Operator callsign</span>
+              <span className="label">Archon (your name)</span>
               <input className="input" value={f.operator} onChange={(e) => set('operator', e.target.value)} />
             </label>
             <label className="field">
-              <span className="label">Parent corporation</span>
-              <input className="input" value={f.corpName} onChange={(e) => set('corpName', e.target.value)} />
+              <span className="label">Realm</span>
+              <input className="input" value={f.realm} onChange={(e) => set('realm', e.target.value)} placeholder="TERRA" />
             </label>
             <label className="field">
-              <span className="label">Corporation kanji</span>
-              <input className="input" value={f.corpJp} onChange={(e) => set('corpJp', e.target.value)} />
+              <span className="label">Realm in Greek</span>
+              <input className="input gr" value={f.realmGr} onChange={(e) => set('realmGr', e.target.value)} placeholder="ΓΑΙΑ" />
             </label>
             <label className="field">
               <span className="label">Scan depth (1-5)</span>
@@ -145,17 +152,22 @@ export function SystemView() {
                   })}
                 </ul>
               )}
-              <span className="mono faint hint">Folders containing .git, package.json, pyproject.toml, requirements.txt, Cargo.toml, go.mod, CLAUDE.md… become discovered signals.</span>
+              <span className="mono faint hint">Folders containing .git, package.json, pyproject.toml, requirements.txt, Cargo.toml, go.mod, CLAUDE.md… are spotted by Argus as unclaimed labors.</span>
             </label>
             <label className="field">
-              <span className="label">Extra agent paths</span>
+              <span className="label">Extra hero paths</span>
               <textarea className="textarea" rows={Math.max(3, lines(f.extraAgentPaths).length + 1)} value={f.extraAgentPaths} onChange={(e) => set('extraAgentPaths', e.target.value)} placeholder="~/.cagent" />
               <span className="mono faint hint">Claude agent .md files or cagent .yaml</span>
             </label>
             <label className="field">
-              <span className="label">Extra skill paths</span>
+              <span className="label">Extra relic paths</span>
               <textarea className="textarea" rows={Math.max(3, lines(f.extraSkillPaths).length + 1)} value={f.extraSkillPaths} onChange={(e) => set('extraSkillPaths', e.target.value)} placeholder="~/my-skills" />
               <span className="mono faint hint">Folders of skills (each with SKILL.md)</span>
+            </label>
+            <label className="field" style={{ gridColumn: '1 / -1' }}>
+              <span className="label">The guild: heroes who serve every labor, one per line as name: function</span>
+              <textarea className="textarea" rows={Math.max(3, lines(f.guild).length + 1)} value={f.guild} onChange={(e) => set('guild', e.target.value)} placeholder={'prometheus: Lead (session)\nthemis: Tests\nhephaestus: Forge\natlas: Infrastructure'} />
+              <span className="mono faint hint">Each name is an agent in ~/.claude/agents; mark the main Claude session&apos;s hero with (session). ARGUS places each hero under the labor it is employed on, and always keeps the guild on the map.</span>
             </label>
             <label className="field">
               <span className="label">GitHub user</span>
@@ -172,17 +184,17 @@ export function SystemView() {
           <Toggle
             on={f.telemetry}
             onChange={(v) => set('telemetry', v)}
-            label="Session telemetry"
-            hint="Read ~/.claude/projects transcripts locally to count agent & skill runs. Nothing leaves this machine."
+            label="The oracle's ear"
+            hint="Read ~/.claude/projects transcripts locally to count hero and relic use. Nothing leaves this machine."
           />
-          <Toggle on={f.bootSequence} onChange={(v) => set('bootSequence', v)} label="Boot sequence" hint="Play the corporate intro + boot animation once per browser session." />
+          <Toggle on={f.bootSequence} onChange={(v) => set('bootSequence', v)} label="Opening rite" hint="Play the realm intro and Argus waking up, once per browser session." />
           <div className="commit-bar">
             <span className={cx('commit-state mono', phase, dirty && phase === 'idle' && 'dirty')}>
-              {phase === 'saving' && '▸ writing configuration…'}
-              {phase === 'sweeping' && '▸ sweeping folders, roster, telemetry, uplink…'}
-              {phase === 'done' && report && `✓ committed · sweep ${report.ms}ms`}
+              {phase === 'saving' && '❧ striking the anvil…'}
+              {phase === 'sweeping' && '❧ surveying folders, heroes, relics and the messenger…'}
+              {phase === 'done' && report && `✓ recast · survey ${report.ms}ms`}
               {phase === 'error' && `✕ ${error}`}
-              {phase === 'idle' && (dirty ? '● unsaved changes' : 'no pending changes')}
+              {phase === 'idle' && (dirty ? '● unsaved changes' : 'nothing on the anvil')}
             </span>
             {dirty && phase !== 'saving' && phase !== 'sweeping' && (
               <button
@@ -196,7 +208,7 @@ export function SystemView() {
               </button>
             )}
             <button className="btn primary" disabled={phase === 'saving' || phase === 'sweeping'} onClick={() => void save()}>
-              {phase === 'saving' || phase === 'sweeping' ? 'Working…' : dirty ? 'Commit & sweep' : 'Sweep now'}
+              {phase === 'saving' || phase === 'sweeping' ? 'Working…' : dirty ? 'Recast & survey' : 'Survey now'}
             </button>
           </div>
           {report && phase === 'done' && (
@@ -206,11 +218,11 @@ export function SystemView() {
                 <b>{report.discovered}</b>
               </div>
               <div>
-                <span className="faint">AGENTS</span>
+                <span className="faint">HEROES</span>
                 <b>{report.agents}</b>
               </div>
               <div>
-                <span className="faint">SKILLS</span>
+                <span className="faint">RELICS</span>
                 <b>{report.skills}</b>
               </div>
               <div>
@@ -230,7 +242,7 @@ export function SystemView() {
         </Panel>
 
         <div className="sys-side">
-          <Panel title="Color scheme" jp="配色">
+          <Panel title="Glaze" gr="βαφή">
             <div className="theme-cards">
               {THEMES.map((t) => (
                 <button key={t.id} className={cx('theme-card', `ts-${t.id}`, theme === t.id && 'on')} onClick={() => setTheme(t.id)}>
@@ -238,14 +250,14 @@ export function SystemView() {
                     <i /> <i /> <i /> <i />
                   </span>
                   <span className="tc-name">
-                    {t.name} <span className="jp">{t.jp}</span>
+                    {t.name} <span className="gr">{t.gr}</span>
                   </span>
                   <span className="dim tc-hint">{t.hint}</span>
                 </button>
               ))}
             </div>
           </Panel>
-          <Panel title="Host diagnostics" jp="診断">
+          <Panel title="The hearth" gr="ἑστία">
             <dl className="diag mono">
               <dt>HOST</dt>
               <dd>{sys.hostname}</dd>
@@ -259,24 +271,24 @@ export function SystemView() {
               <dd className={sys.claudeDirFound ? '' : 'amber'}>
                 {sys.claudeDir} {sys.claudeDirFound ? '' : '(not found)'}
               </dd>
-              <dt>DATASTORE</dt>
+              <dt>ARCHIVE</dt>
               <dd>{sys.dataFile}</dd>
-              <dt>CORE UPTIME</dt>
+              <dt>AWAKE FOR</dt>
               <dd>{Math.floor(sys.uptimeSec / 60)}m {sys.uptimeSec % 60}s</dd>
-              <dt>TELEMETRY</dt>
+              <dt>ORACLE'S EAR</dt>
               <dd>{telemetry?.enabled ? `${telemetry.scannedFiles} transcripts` : 'off'}</dd>
             </dl>
           </Panel>
-          <Panel title="Field manual" jp="手引">
+          <Panel title="Counsel" gr="συμβουλή">
             <ul className="manual">
               <li>
-                <kbd>Ctrl</kbd> <kbd>K</kbd> command palette — jump to any operation, operative or module.
+                <kbd>Ctrl</kbd> <kbd>K</kbd> asks the oracle: jump to any labor, hero or relic.
               </li>
-              <li>Click a directive's box to cycle TODO → ENGAGED → DONE.</li>
-              <li>Track discovered repos from OPERATIONS; git and Claude-session signals attach by path.</li>
-              <li>Project-scoped agents/skills (.claude/ inside a tracked repo) orbit their operation in the topology.</li>
+              <li>Click a trial's box to cycle AHEAD → TAKEN UP → WON.</li>
+              <li>Claim unclaimed repos from LABORS; git and Claude-session omens attach by path.</li>
+              <li>Project-scoped heroes and relics (.claude/ inside a claimed repo) circle their labor on the map.</li>
               <li>
-                Your data lives in <span className="red">data/db.json</span> — plain JSON, safe to back up or version.
+                Your archive lives in <span className="red">data/db.json</span>: plain JSON, safe to back up or version.
               </li>
             </ul>
           </Panel>

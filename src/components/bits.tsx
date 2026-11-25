@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
 import type { Priority, ProjectStatus, Task, TaskStatus } from '../../shared/types.ts';
-import { cx, hash, STATUS_JP } from '../lib.ts';
+import { cx, hash, STATUS_GR } from '../lib.ts';
 
 export function Panel({
-  title, jp, right, children, className, style,
-}: { title: string; jp?: string; right?: ReactNode; children: ReactNode; className?: string; style?: React.CSSProperties }) {
+  title, gr, right, children, className, style,
+}: { title: string; gr?: string; right?: ReactNode; children: ReactNode; className?: string; style?: React.CSSProperties }) {
   return (
     <section className={cx('panel cut', className)} style={style}>
       <div className="panel-head">
         <h3>{title}</h3>
-        {jp && <span className="jp">{jp}</span>}
+        {gr && <span className="gr">{gr}</span>}
         <span className="spacer" />
         {right}
       </div>
@@ -23,7 +23,7 @@ export function StatusChip({ status }: { status: ProjectStatus }) {
     <span className={cx('chip', `st-${status}`)}>
       <span className="dot" />
       {status}
-      <span className="jp" style={{ letterSpacing: 0 }}>{STATUS_JP[status]}</span>
+      <span className="gr" style={{ letterSpacing: 0 }}>{STATUS_GR[status]}</span>
     </span>
   );
 }
@@ -32,7 +32,7 @@ export function Prio({ p }: { p: Priority }) {
   return <span className={cx('prio', p)}>{p.toUpperCase()}</span>;
 }
 
-/** Segmented progress meter. */
+/** Segmented progress meter, drawn like a row of column drums. */
 export function Meter({ value, segments = 24, tone = 'red' }: { value: number; segments?: number; tone?: 'red' | 'cyan' | 'amber' | 'white' }) {
   const on = Math.round(Math.max(0, Math.min(1, value)) * segments);
   return (
@@ -61,7 +61,7 @@ export function TaskBox({ task, onCycle }: { task: Task; onCycle: (next: TaskSta
   );
 }
 
-/** Deterministic 5x5 mirrored sigil for agents/skills (identicon). */
+/** Deterministic 5x5 mirrored seal for heroes/relics (identicon), set in a round signet. */
 export function Sigil({ seed, size = 40, kind = 'agent' }: { seed: string; size?: number; kind?: 'agent' | 'skill' }) {
   const h = hash(seed);
   const h2 = hash(seed + '#');

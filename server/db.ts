@@ -1,17 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ActivityEvent, Config, DbShape } from '../shared/types.ts';
+import { DEFAULT_THEME, THEME_IDS, type ActivityEvent, type Config, type DbShape } from '../shared/types.ts';
 import { ROOT, expandHome, nowIso, uid } from './util.ts';
 
-export const DATA_DIR = process.env.TENSHU_DATA_DIR ? expandHome(process.env.TENSHU_DATA_DIR) : path.join(ROOT, 'data');
+// ARGUS_* wins; the old TENSHU_* names still work so an existing .env keeps running.
+const DATA_ENV = process.env.ARGUS_DATA_DIR ?? process.env.TENSHU_DATA_DIR;
+export const DATA_DIR = DATA_ENV ? expandHome(DATA_ENV) : path.join(ROOT, 'data');
 export const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SEED_FILE = path.join(ROOT, 'data', 'seed.json');
 
 export const DEFAULT_CONFIG: Config = {
-  operator: 'OPERATOR',
-  corpName: 'KOKUSEKI',
-  corpJp: '黒石',
-  theme: 'kokuseki',
+  operator: 'ARCHON',
+  realm: 'TERRA',
+  realmGr: 'ΓΑΙΑ',
+  theme: DEFAULT_THEME,
   scanRoots: ['~/Desktop', '~/Documents', '~/projects', '~/source/repos'],
   scanDepth: 2,
   extraAgentPaths: [],
@@ -19,6 +21,12 @@ export const DEFAULT_CONFIG: Config = {
   githubUser: '',
   telemetry: true,
   bootSequence: true,
+  guild: [
+    { name: 'prometheus', role: 'Lead', session: true },
+    { name: 'themis', role: 'Tests' },
+    { name: 'hephaestus', role: 'Forge' },
+    { name: 'atlas', role: 'Infrastructure' },
+  ],
 };
 
 function emptyDb(): DbShape {
@@ -30,7 +38,26 @@ function emptyDb(): DbShape {
     manualAgents: [],
     manualSkills: [],
     ignoredPaths: [],
+    petitions: [],
   };
+}
+
+/**
+ * Carry a config written by the old TENSHU build over to ARGUS:
+ * corpName/corpJp become realm/realmGr (the old default corporation becomes TERRA),
+ * and a theme that no longer exists falls back to the default.
+ */
+function migrateConfig(raw: Record<string, unknown>): Partial<Config> {
+  const c = { ...raw };
+  if (c.realm === undefined && typeof c.corpName === 'string') {
+    const legacy = c.corpName === 'KOKUSEKI';
+    c.realm = legacy ? DEFAULT_CONFIG.realm : c.corpName;
+    c.realmGr = legacy ? DEFAULT_CONFIG.realmGr : typeof c.corpJp === 'string' ? c.corpJp : '';
+  }
+  delete c.corpName;
+  delete c.corpJp;
+  if (!THEME_IDS.includes(c.theme as Config['theme'])) c.theme = DEFAULT_THEME;
+  return c as Partial<Config>;
 }
 
 function normalize(db: Partial<DbShape>): DbShape {
@@ -38,7 +65,7 @@ function normalize(db: Partial<DbShape>): DbShape {
   const merged: DbShape = {
     ...base,
     ...db,
-    config: { ...base.config, ...(db.config ?? {}) },
+    config: { ...base.config, ...migrateConfig((db.config ?? {}) as Record<string, unknown>) },
   } as DbShape;
   merged.projects = (merged.projects ?? []).map((p) => ({
     ...p,
@@ -69,7 +96,7 @@ function load(): DbShape {
       projects: (seed.projects ?? []).map((p) => ({ ...p, createdAt: p.createdAt ?? stamp, updatedAt: p.updatedAt ?? stamp })),
     });
   }
-  seeded.activity.unshift({ id: uid('ev_'), at: nowIso(), kind: 'system', message: 'Datastore initialised from seed' });
+  seeded.activity.unshift({ id: uid('ev_'), at: nowIso(), kind: 'system', message: 'The archive was founded from the seed scrolls' });
   write(seeded);
   return seeded;
 }

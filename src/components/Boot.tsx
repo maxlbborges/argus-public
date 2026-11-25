@@ -1,32 +1,32 @@
 import { useEffect, useState } from 'react';
 import { Emblem } from './Emblem.tsx';
-import { CorpMark } from './CorpMark.tsx';
+import { RealmMark } from './RealmMark.tsx';
 import { useStore } from '../store.tsx';
 
-const LINES = (op: string, projects: number) => [
-  ['TENSHU CORE', 'v0.1 // 天守 command kernel'],
-  ['NEURAL UPLINK', 'handshake ............ OK'],
-  ['LEDGER', `${projects} operation dossiers decrypted`],
-  ['ROSTER', 'agent manifests indexed'],
-  ['CYBERWARE', 'skill modules mounted'],
-  ['CLEARANCE', `Ω — OPERATOR ${op}`],
+const LINES = (archon: string, labors: number) => [
+  ['ARGUS', 'v0.2 · Ἄργος Πανόπτης, the all-seeing'],
+  ['EYES', 'one hundred opened ......... OK'],
+  ['SCROLLS', `${labors} labors unrolled from the archive`],
+  ['HEROES', 'the roll of heroes is called'],
+  ['RELICS', 'relics brought up from the treasury'],
+  ['ARCHON', `the watch is yours, ${archon}`],
 ];
 
-/** Stage 1 duration: the parent corporation "presents" the product. */
-const CORP_MS = 3200;
+/** Stage 1 duration: the realm "presents" the product. */
+const REALM_MS = 3200;
 
 export function Boot({ onDone }: { onDone: () => void }) {
   const { state } = useStore();
-  const [stage, setStage] = useState<'corp' | 'product'>('corp');
+  const [stage, setStage] = useState<'realm' | 'product'>('realm');
   const [shown, setShown] = useState(0);
   const [leaving, setLeaving] = useState(false);
-  const corp = state?.config.corpName ?? 'KOKUSEKI';
-  const corpJp = state?.config.corpJp ?? '黒石';
-  const lines = LINES(state?.config.operator ?? 'UNKNOWN', state?.projects.length ?? 0);
+  const realm = state?.config.realm ?? 'TERRA';
+  const realmGr = state?.config.realmGr ?? 'ΓΑΙΑ';
+  const lines = LINES(state?.config.operator ?? 'ARCHON', state?.projects.length ?? 0);
 
   useEffect(() => {
-    if (stage !== 'corp') return;
-    const t = setTimeout(() => setStage('product'), CORP_MS);
+    if (stage !== 'realm') return;
+    const t = setTimeout(() => setStage('product'), REALM_MS);
     return () => clearTimeout(t);
   }, [stage]);
 
@@ -44,43 +44,40 @@ export function Boot({ onDone }: { onDone: () => void }) {
     };
   }, [stage, shown, lines.length, onDone]);
 
-  // Any key / click: first skips the corporate card, second skips the boot entirely.
+  // Any key / click: first skips the realm card, second skips the boot entirely.
   useEffect(() => {
-    const skip = () => (stage === 'corp' ? setStage('product') : onDone());
+    const skip = () => (stage === 'realm' ? setStage('product') : onDone());
     window.addEventListener('keydown', skip);
     return () => window.removeEventListener('keydown', skip);
   }, [stage, onDone]);
 
   return (
-    <div className={`boot ${leaving ? 'leaving' : ''}`} onClick={() => (stage === 'corp' ? setStage('product') : onDone())}>
-      {stage === 'corp' ? (
-        <div className="corp-card" key="corp">
-          <CorpMark size={112} animate />
-          <div className="corp-word">
-            <span className="corp-name">{corp}</span>
-            <span className="corp-rule" />
-            <span className="corp-sub">
-              <span>CORPORATION</span>
-              <span className="jp">{corpJp}株式会社</span>
+    <div className={`boot ${leaving ? 'leaving' : ''}`} onClick={() => (stage === 'realm' ? setStage('product') : onDone())}>
+      {stage === 'realm' ? (
+        <div className="realm-card" key="realm">
+          <RealmMark size={112} animate />
+          <div className="realm-word">
+            <span className="realm-name">{realm}</span>
+            <span className="realm-rule meander" />
+            <span className="realm-sub">
+              <span className="gr">{realmGr}</span>
             </span>
           </div>
-          <div className="corp-presents label">presents</div>
+          <div className="realm-presents label">presents</div>
         </div>
       ) : (
         <div className="boot-inner" key="product">
-          <div className="label boot-from">
-            A {corp} {corpJp} SYSTEM
-          </div>
+          <div className="label boot-from">A {realm} work</div>
           <Emblem size={120} animate />
           <div className="boot-word">
-            <span className="boot-kanji jp">天守</span>
-            <span className="boot-name">TENSHU</span>
-            <span className="label">Orchestration Systems · Command Interface</span>
+            <span className="boot-greek gr">ΑΡΓΟΣ</span>
+            <span className="boot-name">ARGUS</span>
+            <span className="label">The hundred-eyed watch over your labors</span>
           </div>
-          <div className="boot-lines mono">
+          <div className="boot-lines">
             {lines.slice(0, shown).map(([k, v], i) => (
               <div key={i} className="boot-line">
-                <span className="red">▸</span> <span className="bk">{k}</span> <span className="bv">{v}</span>
+                <span className="red">❧</span> <span className="bk">{k}</span> <span className="bv">{v}</span>
               </div>
             ))}
             <div className="boot-bar">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Priority, Project, ProjectStatus } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { api } from '../api.ts';
-import { ago, cx, hexId, PRIO_LABEL, progress, stamp, STATUS_JP, STATUS_ORDER } from '../lib.ts';
+import { ago, cx, hexId, ownerKeys, PRIO_LABEL, progress, stamp, STATUS_GR, STATUS_ORDER } from '../lib.ts';
 import { Meter, Prio, Sigil, TaskBox } from './bits.tsx';
 import { IconClose, IconGit, IconTrash } from './Icons.tsx';
 import { useSignalsFor } from '../views/OperationsView.tsx';
@@ -52,7 +52,7 @@ export function ProjectDrawer() {
 
   const linkedUnits = useMemo(() => {
     if (!p) return [];
-    const keys = new Set([p.name.toLowerCase(), (p.path ?? '').replace(/\\/g, '/').split('/').pop()?.toLowerCase() ?? '']);
+    const keys = ownerKeys(p);
     return [
       ...agents.filter((a) => a.scope === 'project' && keys.has((a.owner ?? '').toLowerCase())).map((a) => ({ id: a.id, name: a.name, kind: 'agent' as const })),
       ...skills.filter((s) => s.scope === 'project' && keys.has((s.owner ?? '').toLowerCase())).map((s) => ({ id: s.id, name: s.name, kind: 'skill' as const })),
@@ -80,7 +80,7 @@ export function ProjectDrawer() {
             <Sigil seed={p.id} size={46} />
             <div className="grow">
               <div className="label">
-                DOSSIER #{hexId(p.id)} · {p.source.toUpperCase()} · CREATED {stamp(p.createdAt)}
+                SCROLL #{hexId(p.id)} · {p.source.toUpperCase()} · BEGUN {stamp(p.createdAt)}
               </div>
               <EditableText className="codename-input" value={p.codename} onSave={(v) => save({ codename: v })} />
             </div>
@@ -92,7 +92,7 @@ export function ProjectDrawer() {
           <div className="row wrap drawer-status">
             {STATUS_ORDER.map((s: ProjectStatus) => (
               <button key={s} className={cx('seg-btn', `st-${s}`, p.status === s && 'on')} onClick={() => save({ status: s })}>
-                {s} <span className="jp">{STATUS_JP[s]}</span>
+                {s} <span className="gr">{STATUS_GR[s]}</span>
               </button>
             ))}
           </div>
@@ -111,8 +111,8 @@ export function ProjectDrawer() {
 
         <div className="drawer-body">
           <section>
-            <div className="label">Briefing</div>
-            <EditableText multiline value={p.description} placeholder="What is this operation about?" onSave={(v) => save({ description: v })} />
+            <div className="label">The tale</div>
+            <EditableText multiline value={p.description} placeholder="What is this labor about?" onSave={(v) => save({ description: v })} />
           </section>
           <section>
             <div className="label">Next action</div>
@@ -122,7 +122,7 @@ export function ProjectDrawer() {
           <section>
             <div className="row">
               <div className="label grow">
-                Directives · {pr.done}/{pr.total}
+                Trials · {pr.done}/{pr.total}
               </div>
             </div>
             <ul className="tasks">
@@ -138,17 +138,17 @@ export function ProjectDrawer() {
                     <Prio p={t.priority} />
                   </button>
                   {t.doneAt && <span className="mono faint">{ago(t.doneAt)}</span>}
-                  <button className="icon-btn sm" onClick={() => void act(() => api.deleteTask(p.id, t.id))} title="Delete directive">
+                  <button className="icon-btn sm" onClick={() => void act(() => api.deleteTask(p.id, t.id))} title="Strike this trial">
                     <IconTrash size={13} />
                   </button>
                 </li>
               ))}
-              {tasks.length === 0 && <li className="empty">NO DIRECTIVES — ADD THE FIRST ONE BELOW</li>}
+              {tasks.length === 0 && <li className="empty">NO TRIALS YET. SET THE FIRST ONE BELOW</li>}
             </ul>
             <div className="row add-task">
               <input
                 className="input grow"
-                placeholder="+ new directive, press Enter"
+                placeholder="+ new trial, press Enter"
                 value={newTask}
                 onChange={(e) => setNewTask(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void addTask()}
@@ -182,7 +182,7 @@ export function ProjectDrawer() {
           </section>
 
           <section>
-            <div className="label">Field signals</div>
+            <div className="label">Omens</div>
             <div className="sig-grid mono">
               <div>
                 <span className="faint">GIT</span>
@@ -216,15 +216,15 @@ export function ProjectDrawer() {
                 <span>{sig.disc?.stack.join(' · ') || '—'}</span>
               </div>
               <div>
-                <span className="faint">UNITS</span>
+                <span className="faint">COMPANIONS</span>
                 {linkedUnits.length ? (
                   linkedUnits.map((u) => (
                     <span key={u.id}>
-                      {u.kind === 'agent' ? '▲' : '■'} {u.name}
+                      {u.kind === 'agent' ? '⚔' : '⚱'} {u.name}
                     </span>
                   ))
                 ) : (
-                  <span className="dim">no project-scoped agents/skills</span>
+                  <span className="dim">no heroes or relics of its own</span>
                 )}
               </div>
             </div>
@@ -236,14 +236,14 @@ export function ProjectDrawer() {
           <span className="grow" />
           {confirmDelete ? (
             <>
-              <span className="label red">Decommission permanently?</span>
+              <span className="label red">Return it to the earth for good?</span>
               <button className="btn sm ghost" onClick={() => setConfirmDelete(false)}>
                 Cancel
               </button>
               <button
                 className="btn sm primary"
                 onClick={async () => {
-                  await act(() => api.deleteProject(p.id), `${p.codename} DECOMMISSIONED`);
+                  await act(() => api.deleteProject(p.id), `${p.codename} RETURNED TO THE EARTH`);
                   openProject(null);
                 }}
               >
@@ -252,7 +252,7 @@ export function ProjectDrawer() {
             </>
           ) : (
             <button className="btn sm ghost danger" onClick={() => setConfirmDelete(true)}>
-              <IconTrash size={12} /> Decommission
+              <IconTrash size={12} /> Abandon
             </button>
           )}
         </div>
@@ -271,7 +271,7 @@ export function NewProjectModal() {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     if (!f.name.trim()) return;
-    const p = await act(() => api.createProject({ ...f, tags: f.tags.split(',') }), 'OPERATION REGISTERED');
+    const p = await act(() => api.createProject({ ...f, tags: f.tags.split(',') }), 'LABOR BEGUN');
     if (p) {
       setCreating(false);
       openProject(p.id);
@@ -288,8 +288,8 @@ export function NewProjectModal() {
         }}
       >
         <div className="panel-head">
-          <h3>New operation</h3>
-          <span className="jp red">新規作戦</span>
+          <h3>A new labor</h3>
+          <span className="gr red">νέος ἆθλος</span>
           <span className="spacer" />
           <button type="button" className="icon-btn" onClick={() => setCreating(false)}>
             <IconClose size={14} />
@@ -302,10 +302,10 @@ export function NewProjectModal() {
           </label>
           <label className="field">
             <span className="label">Codename</span>
-            <input className="input" value={f.codename} onChange={set('codename')} placeholder="auto: OP-NAME" />
+            <input className="input" value={f.codename} onChange={set('codename')} placeholder="auto: first word, e.g. ODYSSEIA" />
           </label>
           <label className="field" style={{ gridColumn: '1 / -1' }}>
-            <span className="label">Briefing</span>
+            <span className="label">The tale</span>
             <textarea className="textarea" value={f.description} onChange={set('description')} placeholder="What and why" />
           </label>
           <label className="field">
@@ -347,10 +347,10 @@ export function NewProjectModal() {
         </div>
         <div className="row" style={{ marginTop: 18, justifyContent: 'flex-end' }}>
           <button type="button" className="btn ghost" onClick={() => setCreating(false)}>
-            Abort
+            Turn back
           </button>
           <button type="submit" className="btn primary" disabled={!f.name.trim()}>
-            Register operation
+            Begin the labor
           </button>
         </div>
       </form>

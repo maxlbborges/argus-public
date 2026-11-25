@@ -10,7 +10,7 @@ import { UnitsView } from './views/UnitsView.tsx';
 import { LogView } from './views/LogView.tsx';
 import { SystemView } from './views/SystemView.tsx';
 
-const BOOT_KEY = 'tenshu.booted';
+const BOOT_KEY = 'argus.booted';
 
 function bootedThisSession(): boolean {
   try {
@@ -59,9 +59,9 @@ export function App() {
           <main className="content" key={view}>
             {!online && !state && (
               <div className="offline cut">
-                <div className="label red">CORE OFFLINE</div>
+                <div className="label red">ARGUS IS ASLEEP</div>
                 <p>
-                  The local API isn&apos;t answering. Start it with <kbd>npm run dev</kbd> (or double-click <b>start.bat</b>) and this view will reconnect.
+                  The local API isn&apos;t answering. Start it with <kbd>npm run dev</kbd> (or <b>start.command</b> on macOS, <b>start.bat</b> on Windows) and he&apos;ll wake up here on his own.
                 </p>
               </div>
             )}

@@ -29,16 +29,16 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const commands = useMemo<Cmd[]>(() => {
     const cmds: Cmd[] = [
-      { id: 'new', group: 'Action', label: 'New operation', hint: 'create project', run: () => { setView('operations'); setCreating(true); } },
-      { id: 'sweep', group: 'Action', label: 'Full sweep', hint: 'rescan everything', run: () => void rescanAll() },
-      ...THEMES.map((t) => ({ id: `theme-${t.id}`, group: 'Theme', label: `Theme: ${t.name}`, hint: t.jp, run: () => setTheme(t.id) })),
-      ...NAV.map((n) => ({ id: `nav-${n.id}`, group: 'Navigate', label: n.label, hint: n.jp, run: () => setView(n.id) })),
+      { id: 'new', group: 'Deed', label: 'New labor', hint: 'create project', run: () => { setView('operations'); setCreating(true); } },
+      { id: 'sweep', group: 'Deed', label: 'Full survey', hint: 'rescan everything', run: () => void rescanAll() },
+      ...THEMES.map((t) => ({ id: `theme-${t.id}`, group: 'Glaze', label: `Glaze: ${t.name}`, hint: t.gr, run: () => setTheme(t.id) })),
+      ...NAV.map((n) => ({ id: `nav-${n.id}`, group: 'Go to', label: n.label, hint: n.gr, run: () => setView(n.id) })),
     ];
     for (const p of state?.projects ?? []) {
-      cmds.push({ id: `p-${p.id}`, group: 'Operation', label: p.name, hint: p.codename, run: () => { setView('operations'); openProject(p.id); } });
+      cmds.push({ id: `p-${p.id}`, group: 'Labor', label: p.name, hint: p.codename, run: () => { setView('operations'); openProject(p.id); } });
     }
-    for (const a of agents) cmds.push({ id: `a-${a.id}`, group: 'Operative', label: a.name, hint: a.scope, run: () => setView('agents') });
-    for (const s of skills) cmds.push({ id: `s-${s.id}`, group: 'Cyberware', label: s.name, hint: s.scope, run: () => setView('skills') });
+    for (const a of agents) cmds.push({ id: `a-${a.id}`, group: 'Hero', label: a.name, hint: a.scope, run: () => setView('agents') });
+    for (const s of skills) cmds.push({ id: `s-${s.id}`, group: 'Relic', label: s.name, hint: s.scope, run: () => setView('skills') });
     return cmds;
   }, [state, agents, skills, setView, openProject, setCreating, rescanAll, setTheme]);
 
@@ -65,12 +65,12 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     <div className="overlay" onMouseDown={onClose}>
       <div className="palette cut" onMouseDown={(e) => e.stopPropagation()}>
         <div className="palette-head">
-          <span className="red mono">&gt;_</span>
+          <span className="red gr palette-omega">Ω</span>
           <input
             ref={inputRef}
             className="palette-input mono"
             value={q}
-            placeholder="query operations, operatives, cyberware, commands…"
+            placeholder="ask the oracle: labors, heroes, relics, deeds…"
             onChange={(e) => {
               setQ(e.target.value);
               setSel(0);
@@ -89,7 +89,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           <kbd>ESC</kbd>
         </div>
         <div className="palette-list">
-          {results.length === 0 && <div className="empty">NO MATCHING SIGNAL</div>}
+          {results.length === 0 && <div className="empty">THE ORACLE IS SILENT</div>}
           {results.map((c, i) => (
             <button key={c.id} className={cx('palette-item', i === sel && 'on')} onMouseEnter={() => setSel(i)} onClick={() => run(c)}>
               <span className="label pg">{c.group}</span>

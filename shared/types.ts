@@ -17,7 +17,7 @@ export interface Task {
 export interface Project {
   id: string;
   name: string;
-  /** Short operation codename shown in the UI, e.g. "OP-KAGEMUSHA". */
+  /** Short codename shown in the UI, e.g. "ODYSSEIA". */
   codename: string;
   description: string;
   status: ProjectStatus;
@@ -35,17 +35,22 @@ export interface Project {
   updatedAt: string;
 }
 
-export type ThemeId = 'kokuseki' | 'spectre';
-export const THEMES: { id: ThemeId; name: string; jp: string; hint: string }[] = [
-  { id: 'kokuseki', name: 'Kokuseki', jp: '黒石', hint: 'Black, crimson and bone' },
-  { id: 'spectre', name: 'Spectre', jp: '亡霊', hint: 'Violet-blue HUD, signal yellow' },
+export type ThemeId = 'melas' | 'aegean' | 'gaia';
+export const THEME_IDS: ThemeId[] = ['melas', 'aegean', 'gaia'];
+export const DEFAULT_THEME: ThemeId = 'melas';
+export const THEMES: { id: ThemeId; name: string; gr: string; hint: string }[] = [
+  { id: 'melas', name: 'Melas', gr: 'μέλας', hint: 'Black-figure pottery: terracotta, black and ochre' },
+  { id: 'aegean', name: 'Aegean', gr: 'Αἰγαῖον', hint: 'Deep sea blue with gold leaf' },
+  { id: 'gaia', name: 'Gaia', gr: 'Γαῖα', hint: 'Moss on old stone, bark and loam' },
 ];
 
 export interface Config {
+  /** Your name, shown as the Archon at the centre of the Agora. */
   operator: string;
-  /** Fictional parent corporation shown in the rail and intro. */
-  corpName: string;
-  corpJp: string;
+  /** The realm this install belongs to, shown in the rail and intro ("A TERRA WORK"). */
+  realm: string;
+  /** The realm's name in Greek letters. */
+  realmGr: string;
   /** UI color scheme. */
   theme: ThemeId;
   /** Directories to scan (depth-limited) for git repos / code projects. "~" is expanded. */
@@ -59,14 +64,59 @@ export interface Config {
   /** Read Claude Code session transcripts to count agent / skill usage. */
   telemetry: boolean;
   bootSequence: boolean;
+  /**
+   * Your guild: the heroes who serve every labor, and the function each one fills.
+   * They live in ~/.claude/agents; ARGUS places each under the labor it is employed on.
+   */
+  guild: GuildHero[];
+}
+
+export interface GuildHero {
+  /** Agent name, e.g. "themis". */
+  name: string;
+  /** Its function, e.g. "Tests". */
+  role: string;
+  /** A session hero is the main Claude session itself (no agent file): it is employed wherever a session works. */
+  session?: boolean;
 }
 
 export interface ActivityEvent {
   id: string;
   at: string;
-  kind: 'project' | 'task' | 'scan' | 'system' | 'agent' | 'skill';
+  kind: 'project' | 'task' | 'scan' | 'system' | 'agent' | 'skill' | 'petition';
   message: string;
   projectId?: string;
+}
+
+/**
+ * A petition to the Archon: something Claude or a hero needs you to look at or approve
+ * (review these PRs, may I apply this migration to the hosted project, …).
+ */
+export interface Petition {
+  id: string;
+  /** review: "please look at this"; approval: "may I do this?"; tidings: "for your information". */
+  kind: 'review' | 'approval' | 'tidings';
+  title: string;
+  body?: string;
+  /** Who is asking, e.g. "Claude" or "atlas". */
+  from: string;
+  /** The labor it concerns (project id), when it could be matched. */
+  projectId?: string;
+  links: { label: string; url: string }[];
+  status: 'pending' | 'granted' | 'denied';
+  createdAt: string;
+  decidedAt?: string;
+  /** Your answer, if you wrote one. */
+  note?: string;
+}
+
+/** CI status of one pull request linked from a petition. */
+export interface PrChecks {
+  url: string;
+  /** pass: every check green · fail · pending · none: the PR has no CI checks · unknown: couldn't read them */
+  state: 'pass' | 'fail' | 'pending' | 'none' | 'unknown';
+  checks: { name: string; bucket: string; link?: string }[];
+  error?: string;
 }
 
 export interface ManualUnit {
@@ -85,8 +135,9 @@ export interface DbShape {
   activity: ActivityEvent[];
   manualAgents: ManualUnit[];
   manualSkills: ManualUnit[];
-  /** Paths of discovered repos the operator chose to hide. */
+  /** Paths of discovered repos the Archon chose to hide. */
   ignoredPaths: string[];
+  petitions: Petition[];
 }
 
 export interface GitInfo {
@@ -122,6 +173,8 @@ export interface AgentUnit {
   file?: string;
   modifiedAt?: string;
   usage?: UsageStat;
+  /** The task description of its most recent run, e.g. "Themis checks Example App lint, types, unit tests". */
+  lastTask?: { description: string; at: string; cwd?: string };
 }
 
 export interface SkillUnit {
@@ -152,8 +205,53 @@ export interface Telemetry {
   scannedFiles: number;
   agents: Record<string, UsageStat>;
   skills: Record<string, UsageStat>;
+  /** Every subagent launch seen, newest last: lets a generic launch ("general-purpose") whose description names a hero count for that hero. */
+  agentRuns: { agentType: string; description: string; at: string; cwd?: string }[];
   sessions: SessionSignal[];
   generatedAt: string;
+}
+
+/** A Claude Code subagent at work right now (or just finished), read from ~/.claude/projects/<cwd>/<session>/subagents. */
+export interface LiveAgent {
+  /** "<session-id>/agent-<id>" */
+  id: string;
+  /** subagent_type it was launched with, e.g. "themis" or "general-purpose". */
+  agentType: string;
+  /** The short task description it was given. */
+  description: string;
+  status: 'working' | 'returned';
+  startedAt?: string;
+  /** When its transcript was last written. */
+  lastAt: string;
+  /** Its most recent tool call, e.g. "Bash · Run the E2E suite". */
+  lastAction?: string;
+  /** The folder the session that launched it was working in. */
+  cwd?: string;
+}
+
+/** A Claude Code session written to in the last few minutes, and the folder it works in. */
+export interface LiveSession {
+  id: string;
+  cwd: string;
+  lastAt: string;
+  lastAction?: string;
+  /** First line of the latest request typed into the session: what it is working on. */
+  prompt?: string;
+}
+
+/** A skill or /slash command used in the last few minutes. `where`: the session folder, or the hero that used it. */
+export interface LiveRelic {
+  name: string;
+  at: string;
+  where: string;
+}
+
+export interface LiveState {
+  agents: LiveAgent[];
+  sessions: LiveSession[];
+  relics: LiveRelic[];
+  /** Changes whenever a petition is filed or judged, so the UI knows to reload. */
+  petitionsStamp?: string;
 }
 
 export interface GithubRepo {
@@ -215,5 +313,6 @@ export interface StatePayload {
   manualAgents: ManualUnit[];
   manualSkills: ManualUnit[];
   ignoredPaths: string[];
+  petitions: Petition[];
   system: SystemInfo;
 }

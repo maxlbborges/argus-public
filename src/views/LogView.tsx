@@ -4,7 +4,7 @@ import { useStore } from '../store.tsx';
 import { Panel } from '../components/bits.tsx';
 import { cx, stamp } from '../lib.ts';
 
-const KINDS: (ActivityEvent['kind'] | 'all')[] = ['all', 'project', 'task', 'agent', 'skill', 'scan', 'system'];
+const KINDS: (ActivityEvent['kind'] | 'all')[] = ['all', 'petition', 'project', 'task', 'agent', 'skill', 'scan', 'system'];
 
 export function LogView() {
   const { state, openProject } = useStore();
@@ -31,12 +31,12 @@ export function LogView() {
           ))}
         </div>
       </div>
-      <Panel title="Chronicle" jp="年代記" right={<span className="label">{events.length} entries</span>}>
-        {groups.length === 0 && <div className="empty">LOG IS EMPTY</div>}
+      <Panel title="Chronicle" gr="χρονικά" right={<span className="label">{events.length} entries</span>}>
+        {groups.length === 0 && <div className="empty">THE CHRONICLE IS STILL BLANK</div>}
         {groups.map(([day, list]) => (
           <div key={day} className="log-day">
             <div className="log-date mono">
-              <span className="red">■</span> {day}
+              <span className="red">⁘</span> {day}
             </div>
             <ul className="timeline">
               {list.map((e) => (

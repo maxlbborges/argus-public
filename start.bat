@@ -1,5 +1,5 @@
 @echo off
-title TENSHU Orchestrator
+title ARGUS Orchestrator
 cd /d "%~dp0"
 
 where node >nul 2>nul
@@ -10,7 +10,7 @@ if errorlevel 1 (
 )
 
 if not exist node_modules (
-  echo [TENSHU] Installing dependencies - first run only...
+  echo [ARGUS] Installing dependencies - first run only...
   call npm install
   if errorlevel 1 (
     echo npm install failed.
@@ -19,5 +19,5 @@ if not exist node_modules (
   )
 )
 
-echo [TENSHU] Bringing core online. The UI opens at http://localhost:5177
+echo [ARGUS] Waking Argus. The UI opens at http://localhost:5177
 call npm run dev

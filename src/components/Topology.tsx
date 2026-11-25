@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AgentUnit, Project, SkillUnit } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
-import { ago, cx, PRIO_WEIGHT, progress } from '../lib.ts';
+import { ago, cx, PRIO_WEIGHT, progress, sessionHeroName } from '../lib.ts';
 
 const W = 900;
 const H = 560;
@@ -38,8 +38,40 @@ const statusColor: Record<string, string> = {
   done: 'var(--st-done)',
 };
 
-export function Topology() {
-  const { state, agents, skills, openProject } = useStore();
+/** `showShared`: also draw heroes and relics that don't belong to a labor (user, plugin, manual). Off by default to keep the map readable. */
+/** One line on what a hero is doing now, or what it last did. */
+function HeroDoing({ u }: { u: Unit }) {
+  const { liveByHero, liveByRelic, employment } = useStore();
+  if (u.kind === 'skill') {
+    const r = liveByRelic.get(u.id);
+    return r ? <div className="tip-doing live">⚡ In use {ago(r.at)} ago</div> : null;
+  }
+  const e = employment.get(u.id);
+  if (e?.state === 'working')
+    return (
+      <div className="tip-doing live">
+        <b>Now:</b> {e.task}
+        {e.step && <span className="tip-step"> · {e.step}</span>}
+      </div>
+    );
+  const l = liveByHero.get(u.id);
+  if (l?.status === 'working')
+    return (
+      <div className="tip-doing live">
+        <b>Now:</b> {l.description}
+        {l.lastAction && <span className="tip-step"> · {l.lastAction}</span>}
+      </div>
+    );
+  const last = l ? { description: l.description, at: l.lastAt } : u.lastTask;
+  return last ? (
+    <div className="tip-doing">
+      <b>Last:</b> {last.description} <span className="tip-step">· {ago(last.at)} ago</span>
+    </div>
+  ) : null;
+}
+
+export function Topology({ showShared = false }: { showShared?: boolean }) {
+  const { state, agents, skills, openProject, liveByHero, liveByLabor, liveByRelic, employment } = useStore();
   const [hover, setHover] = useState<string | null>(null);
 
   const graph = useMemo(() => {
@@ -65,7 +97,12 @@ export function Topology() {
     const attached = new Map<string, Unit[]>();
     const shared: Unit[] = [];
     for (const u of units) {
-      const parent = u.scope === 'project' && u.owner ? byName.get(u.owner.toLowerCase()) ?? byPathTail.get(u.owner.toLowerCase()) : undefined;
+      // a hero stands beside a labor only while it works there or just came back (≤30 min); idle heroes go back to the ring
+      const emp = u.kind === 'agent' ? employment.get(u.id) : undefined;
+      const employedOn = emp && emp.state !== 'last' ? emp.projectId : undefined;
+      const parent =
+        (employedOn ? pnodes.find((pn) => pn.id === employedOn) : undefined) ??
+        (u.scope === 'project' && u.owner ? byName.get(u.owner.toLowerCase()) ?? byPathTail.get(u.owner.toLowerCase()) : undefined);
       if (parent) attached.set(parent.id, [...(attached.get(parent.id) ?? []), u]);
       else shared.push(u);
     }
@@ -77,7 +114,11 @@ export function Topology() {
         unodes.push({ id: u.id, ...pt(a, R2), u, parent: pid, hot: isHot(u) });
       });
     }
-    const top = shared
+    // anything at work is always on the map, even while shared heroes and relics are hidden
+    const guildNames = new Set((state?.config.guild ?? []).map((g) => g.name.toLowerCase()));
+    // anything at work, and every guild hero, is always on the map
+    const isLive = (u: Unit) => (u.kind === 'agent' ? (liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || guildNames.has(u.name.toLowerCase()) : liveByRelic.has(u.id));
+    const top = (showShared ? shared : shared.filter(isLive))
       .sort((a, b) => (b.usage?.count ?? 0) - (a.usage?.count ?? 0) || a.name.localeCompare(b.name))
       .slice(0, MAX_SHARED);
     // Place shared units in the gaps between project spokes so edges don't stack on top of each other.
@@ -95,7 +136,7 @@ export function Topology() {
       unodes.push({ id: u.id, ...pt(a, { x: R2.x * 0.93, y: R2.y * 0.93 }), u, hot: isHot(u) });
     });
     return { pnodes, unodes, hidden: shared.length - top.length };
-  }, [state, agents, skills]);
+  }, [state, agents, skills, showShared, liveByHero, liveByRelic, employment]);
 
   const linked = useMemo(() => {
     if (!hover) return null;
@@ -133,8 +174,8 @@ export function Topology() {
         <ellipse cx={CX} cy={CY} rx={R1.x} ry={R1.y} className="ring" />
         <ellipse cx={CX} cy={CY} rx={R2.x * 0.93} ry={R2.y * 0.93} className="ring faint-ring" />
         <ellipse cx={CX} cy={CY} rx={R2.x} ry={R2.y} className="ring ticks" />
-        <text x={CX + R1.x + 8} y={CY - 6} className="ring-label">作戦環 · OPS RING</text>
-        <text x={CX - R2.x} y={CY - R2.y + 4} className="ring-label">ROSTER RING · 名簿</text>
+        <text x={CX + R1.x + 8} y={CY - 6} className="ring-label">ἆθλοι · LABORS</text>
+        <text x={CX - R2.x} y={CY - R2.y + 4} className="ring-label">{showShared ? 'HEROES · RELICS · ἥρωες' : 'COMPANIES · ἑταιρεῖαι'}</text>
         <line x1={CX - R2.x - 20} y1={CY} x2={CX + R2.x + 20} y2={CY} className="axis" />
         <line x1={CX} y1={CY - R2.y - 16} x2={CX} y2={CY + R2.y + 16} className="axis" />
 
@@ -175,10 +216,11 @@ export function Topology() {
             <g
               key={u.id}
               transform={`translate(${u.x},${u.y})`}
-              className={cx('unode', u.u.kind, u.hot && 'hot', dim(u.id) && 'faded')}
+              className={cx('unode', u.u.kind, u.hot && 'hot', ((liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || liveByRelic.has(u.id)) && 'live', dim(u.id) && 'faded')}
               onMouseEnter={() => setHover(u.id)}
             >
-              {u.hot && <circle r="6" className="pulse" />}
+              {/* only live work pulses; recent use is a quiet outline */}
+              {(liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working' || liveByRelic.has(u.id)) && <circle r="6" className="pulse" />}
               {u.u.kind === 'agent' ? (
                 <path d={`M0,${-s - 1} L${s},${s} L${-s},${s}Z`} />
               ) : (
@@ -201,10 +243,11 @@ export function Topology() {
             <g
               key={pn.id}
               transform={`translate(${pn.x},${pn.y})`}
-              className={cx('pnode', `st-${pn.p.status}`, dim(pn.id) && 'faded')}
+              className={cx('pnode', `st-${pn.p.status}`, liveByLabor.has(pn.id) && 'live', dim(pn.id) && 'faded')}
               onMouseEnter={() => setHover(pn.id)}
               onClick={() => openProject(pn.id)}
             >
+              {liveByLabor.has(pn.id) && <circle r={size * Math.SQRT2 + 12} className="pulse labor-pulse" />}
               {pn.p.status === 'active' && <rect x={-size - 7} y={-size - 7} width={(size + 7) * 2} height={(size + 7) * 2} className="halo" transform="rotate(45)" />}
               <rect x={-size} y={-size} width={size * 2} height={size * 2} transform="rotate(45)" style={{ stroke: col }} className="pn-body" />
               <rect
@@ -234,8 +277,8 @@ export function Topology() {
           <g className="core-spin rev">
             <circle r="58" className="core-ring b" />
           </g>
-          {/* pointy-top hexagon, r=48 → 83px wide; every label below stays inside it */}
-          <path d="M0,-48 41.6,-24 41.6,24 0,48 -41.6,24 -41.6,-24Z" className="core-hex" filter="url(#glow)" />
+          {/* the omphalos stone: r=48 → 96px wide; every label below stays inside it */}
+          <circle r="48" className="core-hex" filter="url(#glow)" />
           <text
             y="-3"
             textAnchor="middle"
@@ -246,10 +289,10 @@ export function Topology() {
           </text>
           <line x1="-22" x2="22" y1="7" y2="7" className="core-rule" />
           <text y="20" textAnchor="middle" className="core-sub">
-            CORE
+            OMPHALOS
           </text>
-          <text y="33" textAnchor="middle" className="core-jp">
-            中枢
+          <text y="33" textAnchor="middle" className="core-gr">
+            ὀμφαλός
           </text>
         </g>
       </svg>
@@ -264,20 +307,22 @@ export function Topology() {
               <div className="label red">{hovered.p.codename}</div>
               <div className="tip-name">{hovered.p.name}</div>
               <div className="mono dim tip-meta">
-                {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} directives
+                {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} trials
               </div>
-              {hovered.p.nextAction && <div className="tip-next">▸ {hovered.p.nextAction}</div>}
+              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ {sessionHeroName(state)} at work · {liveByLabor.get(hovered.p.id)!.prompt ?? liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
+              {hovered.p.nextAction && <div className="tip-next">❧ {hovered.p.nextAction}</div>}
             </>
           ) : (
             <>
               <div className="label red">
-                {hovered.u.kind === 'agent' ? 'OPERATIVE' : 'CYBERWARE'} · {hovered.u.scope}
+                {hovered.u.kind === 'agent' ? 'HERO' : 'RELIC'} · {hovered.u.scope}
                 {hovered.u.owner ? `:${hovered.u.owner}` : ''}
               </div>
               <div className="tip-name">{hovered.u.name}</div>
+              <HeroDoing u={hovered.u} />
               {hovered.u.description && <div className="tip-desc clamp-2">{hovered.u.description}</div>}
               <div className="mono dim tip-meta">
-                {hovered.u.usage ? `${hovered.u.usage.count} invocations · last ${ago(hovered.u.usage.last)} ago` : 'no recorded invocations'}
+                {hovered.u.usage ? `${hovered.u.usage.count} summonings · last ${ago(hovered.u.usage.last)} ago` : 'never summoned'}
               </div>
             </>
           )}
@@ -285,11 +330,12 @@ export function Topology() {
       )}
 
       <div className="topo-legend mono">
-        <span><i className="lg-diamond" /> operation</span>
-        <span><i className="lg-tri" /> operative</span>
-        <span><i className="lg-sq" /> cyberware</span>
-        <span><i className="lg-hot" /> used ≤7d</span>
-        {graph.hidden > 0 && <span className="faint">+{graph.hidden} not shown</span>}
+        <span><i className="lg-diamond" /> labor</span>
+        <span><i className="lg-tri" /> hero</span>
+        <span><i className="lg-sq" /> relic</span>
+        <span><i className="lg-hot" /> used this week</span>
+        <span><i className="lg-live" /> at work now</span>
+        {graph.hidden > 0 && <span className="faint">+{graph.hidden} shared {showShared ? 'not shown' : 'hidden'}</span>}
       </div>
     </div>
   );

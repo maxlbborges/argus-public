@@ -1,18 +1,24 @@
-# TENSHU // 天守 — Orchestrator
+# ARGUS // ΑΡΓΟΣ — Orchestrator
 
-A local command center for everything you're building: projects, what you're on right now, what's next — and the
-Claude agents and skills you run them with. Corporate-noir UI, inspired by Arasaka from Cyberpunk 2077
-(black / crimson / bone, cut corners, kanji, scanlines). The emblem is an original castle-keep mark, not the
-corporation's logo.
+A local watchtower for everything you're building: your projects, what you're on right now, what comes next, and
+the Claude agents and skills you build them with. Named after **Argus Panoptes**, the hundred-eyed giant of Greek myth
+who never slept. The UI is classical Greek: black-figure pottery colors, inscription capitals, Greek-key borders and
+polytonic Greek glosses. The emblem (an eye inside a ring of smaller eyes) is an original drawing.
+
+*A TERRA work.*
 
 Everything runs on your machine. The API binds to `127.0.0.1` only, and your data is a plain JSON file.
 
 ## Run it
 
-Requirements: **Node.js 20+**. `git` on your PATH is optional but needed for commit/branch signals.
+Requirements: **Node.js 20+**. `git` on your PATH is optional but needed for commit/branch omens.
+
+```bash
+./start.command      # macOS: double-click in Finder. Installs on first run, then opens http://localhost:5177
+```
 
 ```bat
-start.bat            :: Windows: double-click. Installs on first run, then opens http://localhost:5177
+start.bat            :: Windows: double-click. Same thing.
 ```
 
 or
@@ -27,31 +33,87 @@ npm start            # API + built UI together on http://localhost:7077
 
 ## Views
 
-| View | 日本語 | What it shows |
+| View | Ἑλληνικά | What it shows |
 | --- | --- | --- |
-| **Command** | 指令 | KPI tiles, the **network topology** (you at the core, operations on the inner ring, agents/skills on the outer ring, with live packets on active links), priority directives across all projects, signal feed, git + Claude-session field signals |
-| **Operations** | 作戦 | Project cards (status, priority, progress, next action, git branch, Claude sessions). Click for the dossier drawer: edit everything, manage directives. Below: **discovered repos** to track and the **GitHub uplink** |
-| **Operatives** | 工作員 | Agent roster with sigils, scope, model, tools and run counts |
-| **Cyberware** | 技能 | Skill modules, same treatment |
-| **Ops Log** | 記録 | Full timeline of everything that happened |
-| **System** | 設定 | Scan roots, extra agent/skill paths, GitHub user, toggles, host diagnostics |
+| **Agora** | ἀγορά | Tallies, the **map of the world** (you at the omphalos, labors on the inner ring, each labor's own heroes on the outer ring; shared heroes and relics appear with **Show shared**), trials at hand across all labors, **Companies** (your guild with each hero's function and whereabouts, then each labor with the heroes employed on it), tidings, and git + Claude-session omens |
+| **Labors** | ἆθλοι | Project cards (status, priority, progress, next action, git branch, Claude sessions). Click one to unroll its scroll: edit everything, manage its trials. Below: **unclaimed lands** (repos found on disk) and **Hermes** (GitHub) |
+| **Heroes** | ἥρωες | Your agents, each with a seal, scope, model, tools and how often they were summoned |
+| **Relics** | κειμήλια | Your skills, same treatment |
+| **Chronicle** | χρονικά | Full timeline of everything that happened |
+| **Forge** | χαλκεῖον | Scan roots, extra hero/relic paths, GitHub user, toggles, the hearth (host diagnostics) |
 
-`Ctrl+K` opens the command palette anywhere. Click a directive's box to cycle **TODO → ENGAGED → DONE**.
+`Ctrl+K` (or `⌘K`) asks the oracle, a command palette that works anywhere. Click a trial's box to cycle
+**AHEAD → TAKEN UP → WON**.
 
-## Where the data comes from
+### The vocabulary
+
+| ARGUS says | It means |
+| --- | --- |
+| Labor | Project |
+| Trial | Task |
+| Hero | Claude agent |
+| Guild | Your heroes who serve every labor, each with a function: prometheus = Lead (the main Claude session itself, a *session hero* with no agent file), themis = Tests, hephaestus = Forge, atlas = Infrastructure (agents in `~/.claude/agents/`). Edit it in the Forge |
+| Company | The heroes employed on one labor: working on it now or back from it within 30 minutes (plus any agents in the labor's own `.claude/agents/`) |
+| Relic | Claude skill |
+| Archon | You (the `operator` setting) |
+| Realm | Who "presents" the app in the intro, `TERRA` by default |
+| Claim / unclaimed | Track / not-yet-tracked repo |
+| Omen | A git commit or Claude-session signal |
+| Survey | A full rescan of every source |
+| Summoned | Used in the last 7 days |
+
+## Petitions to Terra
+
+When Claude or a hero needs something from you (a review, or leave to do something risky), it files a **petition**.
+Pending petitions sit at the top of the Agora, with a pill in the top bar and a toast when one arrives. You answer
+each one (**Grant / Deny**, **Reviewed / Set aside**, or **Seen**), optionally with a note, and it goes into the
+Chronicle.
+
+Filing one is a single request to the local API:
+
+```bash
+curl -s -X POST http://127.0.0.1:7077/api/petitions -H 'Content-Type: application/json' -d '{
+  "kind": "review",
+  "from": "atlas",
+  "labor": "~/Projects/example-app",
+  "title": "May I apply the new migration to the hosted project?",
+  "body": "What will change and how to undo it.",
+  "links": [{ "label": "PR #3", "url": "https://github.com/you/repo/pull/3" }]
+}'
+```
+
+**An approval here never replaces CI.** When a petition links a GitHub pull request, ARGUS reads its checks with the
+GitHub CLI (`gh pr checks`, using your own `gh` login) and shows them on the card. Grant / Reviewed stays closed until
+every check passes, and the server refuses it too: failing, still-running, unreadable or missing checks all block it.
+GitHub branch protection would enforce this on GitHub itself, but it needs GitHub Pro or a public repo.
+
+`kind` is `review` (please look), `approval` (may I?) or `tidings` (for your information). `labor` can be a labor's
+id, codename, name, or any path inside its folder.
+
+
 
 | Source | How |
 | --- | --- |
-| **Manual** | Create / edit operations and directives in the UI → `data/db.json` |
+| **Manual** | Create / edit labors and trials in the UI → `data/db.json` |
 | **Seed** | First run copies `data/seed.json` into `data/db.json` (your current projects are pre-loaded) |
 | **Folder scan** | Every *scan root* is walked (depth 1–5) for folders with `.git`, `package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`, `go.mod`, `CLAUDE.md`, … Stack is inferred (react, cypress, playwright, torch, opencv, discord.js, c#…) |
-| **Claude agents** | `~/.claude/agents/*.md`, `<project>/.claude/agents/`, plugin agents under `~/.claude/plugins/`, plus *extra agent paths* (Claude `.md` or Docker **cagent** `.yaml`) |
-| **Claude skills** | `~/.claude/skills/*/SKILL.md`, `<project>/.claude/skills/`, plugin skills, plus *extra skill paths* |
-| **Telemetry** | Reads Claude Code transcripts in `~/.claude/projects/**/*.jsonl` (newest first, capped at ~400 MB) to count subagent launches (`Task`/`Agent` → `subagent_type`), `Skill` calls and `/slash` invocations, and which folders had sessions. Read-only, nothing leaves the machine. Toggle in System |
-| **GitHub** | Set your user in System for public repos, or put `GITHUB_TOKEN=` in `.env` (copy `.env.example`) for private repos |
+| **Claude agents** | `~/.claude/agents/*.md`, `<project>/.claude/agents/`, plugin agents under `~/.claude/plugins/`, plus *extra hero paths* (Claude `.md` or Docker **cagent** `.yaml`) |
+| **Claude skills** | `~/.claude/skills/*/SKILL.md`, `<project>/.claude/skills/`, plugin skills, plus *extra relic paths* |
+| **The oracle's ear** | Reads Claude Code transcripts in `~/.claude/projects/**/*.jsonl` (newest first, capped at ~400 MB) to count subagent launches (`Task`/`Agent` → `subagent_type`), `Skill` calls and `/slash` invocations, and which folders had sessions. Read-only, nothing leaves the machine. Toggle in the Forge |
+| **Hermes (GitHub)** | Set your user in the Forge for public repos, or put `GITHUB_TOKEN=` in `.env` (copy `.env.example`) for private repos |
 
-Cowork / claude.ai skills live in the cloud, so the seed registers a few as *manual* entries — add more from the
-Operatives / Cyberware views with **Manual entry**.
+Cowork / claude.ai skills live in the cloud, so the seed registers a few as *manual* entries. Add more from the
+Heroes / Relics views with **Manual entry**.
+
+## Coming from TENSHU
+
+This project used to be TENSHU (a Cyberpunk-styled build). An existing `data/db.json` keeps working:
+
+- `corpName` / `corpJp` become `realm` / `realmGr` on first load. The old default `KOKUSEKI` becomes `TERRA / ΓΑΙΑ`.
+- A saved theme that no longer exists (`kokuseki`, `spectre`) falls back to **Melas**.
+- `TENSHU_PORT`, `TENSHU_HOST` and `TENSHU_DATA_DIR` still work. The new names are `ARGUS_*`.
+- Existing codenames (`OP-…`) are kept as they are. Rename them in each labor's scroll if you like. New labors get
+  their first word as the codename.
 
 ## Layout
 
@@ -62,8 +124,28 @@ src/             React UI — views/, components/, styles/ (theme.css tokens, ef
 data/seed.json   Initial projects (db.json is created next to it and git-ignored)
 ```
 
-Two color schemes ship: **Kokuseki** (black / crimson / bone) and **Spectre** (violet-blue HUD with signal-yellow
-highlights). Switch with the swatches in the top bar, in System, or `Ctrl+K → theme`; the choice is saved.
+Three glazes (color schemes) ship: **Melas** μέλας (Attic black-figure: terracotta and ochre on black), **Aegean**
+Αἰγαῖον (deep sea blue with gold leaf) and **Gaia** Γαῖα (moss on old stone, bark and loam). Switch with the swatches in the top bar, in the Forge, or `Ctrl+K → glaze`; the
+choice is saved.
 
-Theme colors are RGB-triplet CSS variables at the top of `src/styles/theme.css` — add a new `:root[data-theme='…']` block
-and register it in `THEMES` (`shared/types.ts`) to make your own.
+Theme colors are RGB-triplet CSS variables at the top of `src/styles/theme.css`. To make your own, add a
+`:root[data-theme='…']` block and register it in `THEMES` / `THEME_IDS` (`shared/types.ts`).
+
+Fonts: **Cinzel** (inscription capitals, Latin only) for headings and labels, **EB Garamond** for body text and all
+Greek, **JetBrains Mono** for paths and numbers.
+
+### How ARGUS knows where a hero is employed
+
+Only real, current work looks active. A hero stands beside a labor (on the map and in its company) while it works
+there, and for 30 minutes after it returns. After that it goes back to the outer ring, and the guild strip says
+"Idle · last on <labor>". Used-this-week is a quiet outline, never a pulse or a fill.
+
+- **Heroes** are matched to a labor by the labor named in their task ("Themis checks **Example App** lint…"), else by
+  the folder the launching session was in.
+- A **session** counts as at work only while it is mid-turn: its last conversation line is a prompt, a tool call or a
+  tool result (from the last 15 minutes). A session whose reply ended its turn is waiting for you, not working. File
+  times are ignored, because Claude Code also writes bookkeeping lines into idle sessions.
+- **Prometheus** (the main session) is matched by the folder the session is working in first, and by its latest
+  prompt only when that folder belongs to no labor, since prompts often mention other projects.
+
+Guild heroes are always on the map, even with shared heroes hidden.

@@ -9,6 +9,17 @@ const MAX_FILES = 600;
 const MAX_BYTES = 400 * 1024 * 1024; // don't chew through more than ~400MB of transcripts per refresh
 const COMMAND_RE = /<command-name>\/?([\w:.-]+)<\/command-name>/g;
 
+/** The working folder recorded on one transcript line, if any. */
+function lineCwd(line: string): string | undefined {
+  const m = line.match(/"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (!m) return undefined;
+  try {
+    return JSON.parse(`"${m[1]}"`);
+  } catch {
+    return m[1];
+  }
+}
+
 function bump(map: Record<string, UsageStat>, key: string, at: string) {
   if (!key) return;
   const k = key.trim();
@@ -23,7 +34,7 @@ function bump(map: Record<string, UsageStat>, key: string, at: string) {
  * Read-only; nothing leaves the machine.
  */
 export async function readTelemetry(enabled: boolean): Promise<Telemetry> {
-  const result: Telemetry = { enabled, scannedFiles: 0, agents: {}, skills: {}, sessions: [], generatedAt: new Date().toISOString() };
+  const result: Telemetry = { enabled, scannedFiles: 0, agents: {}, skills: {}, agentRuns: [], sessions: [], generatedAt: new Date().toISOString() };
   if (!enabled) return result;
 
   const projectsDir = path.join(CLAUDE_DIR, 'projects');
@@ -71,7 +82,10 @@ export async function readTelemetry(enabled: boolean): Promise<Telemetry> {
             if (Array.isArray(content)) {
               for (const c of content) {
                 if (c?.type !== 'tool_use') continue;
-                if ((c.name === 'Task' || c.name === 'Agent') && c.input?.subagent_type) bump(result.agents, String(c.input.subagent_type), at);
+                if ((c.name === 'Task' || c.name === 'Agent') && c.input?.subagent_type) {
+                  bump(result.agents, String(c.input.subagent_type), at);
+                  if (result.agentRuns.length < 5000) result.agentRuns.push({ agentType: String(c.input.subagent_type), description: String(c.input.description ?? '').slice(0, 160), at, cwd: lineCwd(line) ?? cwd });
+                }
                 if (c.name === 'Skill' && (c.input?.skill || c.input?.command)) bump(result.skills, String(c.input.skill ?? c.input.command), at);
               }
             }

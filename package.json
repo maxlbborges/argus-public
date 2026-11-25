@@ -1,11 +1,11 @@
 {
-  "name": "tenshu-orchestrator",
+  "name": "argus-orchestrator",
   "private": true,
-  "version": "0.1.0",
-  "description": "TENSHU // 天守 — a local command-center for projects, agents and skills. Arasaka-inspired UI.",
+  "version": "0.2.0",
+  "description": "ARGUS // ΑΡΓΟΣ — a local watchtower for your projects, agents and skills. Classical Greek UI.",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n API,UI -c red,white \"npm:dev:api\" \"npm:dev:ui\"",
+    "dev": "concurrently -k -n API,UI -c yellow,white \"npm:dev:api\" \"npm:dev:ui\"",
     "dev:api": "tsx watch --clear-screen=false server/index.ts",
     "dev:ui": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
@@ -13,9 +13,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@fontsource/cinzel": "5.3.0",
+    "@fontsource/eb-garamond": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
-    "@fontsource/noto-sans-jp": "5.3.1",
-    "@fontsource/rajdhani": "5.3.0",
     "express": "5.2.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
