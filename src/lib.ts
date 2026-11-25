@@ -49,6 +49,15 @@ export function progress(p: Project): { done: number; total: number; pct: number
   return { done, total, pct: total ? done / total : p.status === 'done' ? 1 : 0 };
 }
 
+/** Names a project-scoped hero or relic can carry as `owner` to belong to this labor: its name or its folder name. */
+export function ownerKeys(p: Project): Set<string> {
+  const tail = (p.path ?? '').replace(/\\/g, '/').split('/').filter(Boolean).pop()?.toLowerCase() ?? '';
+  return new Set([p.name.toLowerCase(), tail].filter(Boolean));
+}
+
+/** Seven days, the window for "summoned recently". */
+export const WEEK_MS = 7 * 24 * 3600 * 1000;
+
 export function normPath(p?: string): string {
   if (!p) return '';
   return p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();

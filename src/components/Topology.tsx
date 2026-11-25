@@ -38,7 +38,8 @@ const statusColor: Record<string, string> = {
   done: 'var(--st-done)',
 };
 
-export function Topology() {
+/** `showShared`: also draw heroes and relics that don't belong to a labor (user, plugin, manual). Off by default to keep the map readable. */
+export function Topology({ showShared = false }: { showShared?: boolean }) {
   const { state, agents, skills, openProject } = useStore();
   const [hover, setHover] = useState<string | null>(null);
 
@@ -77,7 +78,7 @@ export function Topology() {
         unodes.push({ id: u.id, ...pt(a, R2), u, parent: pid, hot: isHot(u) });
       });
     }
-    const top = shared
+    const top = (showShared ? shared : [])
       .sort((a, b) => (b.usage?.count ?? 0) - (a.usage?.count ?? 0) || a.name.localeCompare(b.name))
       .slice(0, MAX_SHARED);
     // Place shared units in the gaps between project spokes so edges don't stack on top of each other.
@@ -95,7 +96,7 @@ export function Topology() {
       unodes.push({ id: u.id, ...pt(a, { x: R2.x * 0.93, y: R2.y * 0.93 }), u, hot: isHot(u) });
     });
     return { pnodes, unodes, hidden: shared.length - top.length };
-  }, [state, agents, skills]);
+  }, [state, agents, skills, showShared]);
 
   const linked = useMemo(() => {
     if (!hover) return null;
@@ -134,7 +135,7 @@ export function Topology() {
         <ellipse cx={CX} cy={CY} rx={R2.x * 0.93} ry={R2.y * 0.93} className="ring faint-ring" />
         <ellipse cx={CX} cy={CY} rx={R2.x} ry={R2.y} className="ring ticks" />
         <text x={CX + R1.x + 8} y={CY - 6} className="ring-label">ἆθλοι · LABORS</text>
-        <text x={CX - R2.x} y={CY - R2.y + 4} className="ring-label">HEROES · RELICS · ἥρωες</text>
+        <text x={CX - R2.x} y={CY - R2.y + 4} className="ring-label">{showShared ? 'HEROES · RELICS · ἥρωες' : 'COMPANIES · ἑταιρεῖαι'}</text>
         <line x1={CX - R2.x - 20} y1={CY} x2={CX + R2.x + 20} y2={CY} className="axis" />
         <line x1={CX} y1={CY - R2.y - 16} x2={CX} y2={CY + R2.y + 16} className="axis" />
 
@@ -289,7 +290,7 @@ export function Topology() {
         <span><i className="lg-tri" /> hero</span>
         <span><i className="lg-sq" /> relic</span>
         <span><i className="lg-hot" /> summoned ≤7d</span>
-        {graph.hidden > 0 && <span className="faint">+{graph.hidden} not shown</span>}
+        {graph.hidden > 0 && <span className="faint">+{graph.hidden} shared {showShared ? 'not shown' : 'hidden'}</span>}
       </div>
     </div>
   );

@@ -708,8 +708,9 @@
 .ts-swatch { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .ts-melas .ts-swatch, .theme-card.ts-melas .tc-swatches { --s1: #0b0806; --s2: #c8622e; --s3: #efe4d2; --s4: #e2bd7a; }
 .ts-aegean .ts-swatch, .theme-card.ts-aegean .tc-swatches { --s1: #050a13; --s2: #3478c4; --s3: #e8eef8; --s4: #e2bc60; }
+.ts-gaia .ts-swatch, .theme-card.ts-gaia .tc-swatches { --s1: #0c0b07; --s2: #769242; --s3: #ebe6d4; --s4: #c29662; }
 .ts-swatch { background: linear-gradient(135deg, var(--s2) 0 50%, var(--s4) 50% 100%); }
-.theme-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.theme-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .theme-card { display: grid; gap: 6px; padding: 12px; text-align: left; cursor: pointer; border: 1px solid var(--edge); background: rgba(0, 0, 0, 0.3); transition: border-color 0.15s; }
 .theme-card:hover { border-color: var(--edge-2); }
 .theme-card.on { border-color: var(--red-hot); box-shadow: inset 0 0 0 1px var(--red-hot), var(--red-glow); }
@@ -865,3 +866,46 @@
 .tick-item { font-family: var(--font-display); font-size: 10.5px; letter-spacing: 0.14em; }
 .tick-label .gr { font-style: italic; text-transform: none; letter-spacing: 0.04em; }
 .boot-line { align-items: baseline; }
+
+/* gaia: bark-brown codenames and headings, moss light falling through a canopy */
+:root[data-theme='gaia'] .pcard-code,
+:root[data-theme='gaia'] .tb-title .label .red { color: var(--hl-c); }
+:root[data-theme='gaia'] .atmo .glow {
+  background:
+    radial-gradient(900px 520px at 85% -10%, rgb(var(--acc-hot) / 0.14), transparent 60%),
+    radial-gradient(800px 560px at 0% 110%, rgb(var(--hl) / 0.1), transparent 60%),
+    radial-gradient(1200px 800px at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+/* ---------- companies (each labor and its heroes) ---------- */
+
+.companies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 12px; }
+.company {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-left: 2px solid var(--ink-faint);
+  background: rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+.company:hover { border-color: var(--edge-2); background: var(--red-dim); }
+.company.st-active { border-left-color: var(--red-hot); }
+.company.st-paused { border-left-color: var(--amber); }
+.company.st-queued { border-left-color: var(--white); }
+.company-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.company-head .pcard-code { flex: none; font-size: 11px; letter-spacing: 0.12em; }
+.company-name { font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: 0.05em; min-width: 0; }
+.company-next { font-size: 15px; color: var(--ink-2); }
+.crew { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.crew-hero { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 8px; background: rgb(var(--paper) / 0.03); border-radius: 2px; }
+.crew-hero.hot { background: var(--red-dim); }
+.crew-hero.hot .crew-name { color: var(--white); }
+.crew-name { font-family: var(--font-display); font-weight: 700; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.crew-use { font-size: 11px; color: var(--ink-dim); white-space: nowrap; }
+.crew-hero.hot .crew-use { color: var(--red-hot); }
+.crew-empty { font-size: 11px; color: var(--ink-faint); line-height: 1.5; }
+.crew-empty b { color: var(--ink-dim); font-weight: 400; }

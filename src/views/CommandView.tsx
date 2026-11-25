@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import type { AgentUnit, Project } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { Topology } from '../components/Topology.tsx';
-import { Meter, Panel, Prio, TaskBox } from '../components/bits.tsx';
-import { ago, cx, normPath, PRIO_WEIGHT, STATUS_ORDER } from '../lib.ts';
+import { Meter, Panel, Prio, Sigil, StatusChip, TaskBox } from '../components/bits.tsx';
+import { ago, cx, normPath, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
 import { api } from '../api.ts';
 import { IconGit } from '../components/Icons.tsx';
 
@@ -18,6 +19,60 @@ function Stat({ label, gr, value, sub, meter, tone }: { label: string; gr: strin
       <Meter value={meter} segments={20} tone={tone} />
       <div className="mono dim stat-sub">{sub}</div>
     </div>
+  );
+}
+
+const SHARED_KEY = 'argus.showShared';
+const DAY_MS = 24 * 3600 * 1000;
+
+function readShared(): boolean {
+  try {
+    return localStorage.getItem(SHARED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** One labor and its company: the project-scoped heroes that live in its .claude/agents folder. */
+function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
+  const { openProject } = useStore();
+  const now = Date.now();
+  const doing = p.tasks.find((t) => t.status === 'doing');
+  const next = p.nextAction ?? doing?.title ?? p.tasks.find((t) => t.status === 'todo')?.title;
+  return (
+    <article className={cx('company', `st-${p.status}`)} onClick={() => openProject(p.id)}>
+      <div className="company-head">
+        <span className="pcard-code red">{p.codename}</span>
+        <span className="company-name ellipsis">{p.name}</span>
+        <span className="grow" />
+        <StatusChip status={p.status} />
+      </div>
+      {next && (
+        <div className="company-next ellipsis">
+          <span className="red">❧</span> {next}
+        </div>
+      )}
+      {heroes.length ? (
+        <ul className="crew">
+          {heroes.map((h) => {
+            const hot = !!h.usage?.last && now - new Date(h.usage.last).getTime() < WEEK_MS;
+            return (
+              <li key={h.id} className={cx('crew-hero', hot && 'hot')} title={h.description}>
+                <Sigil seed={h.id} size={26} />
+                <span className="crew-name">{h.name}</span>
+                <span className="crew-use mono">
+                  {h.usage ? `${h.usage.count}× · ${ago(h.usage.last)}` : 'not yet summoned'}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="crew-empty mono">
+          No company yet. Put agents in {p.path ? <b>{p.path.replace(/\\/g, '/').split('/').pop()}/.claude/agents/</b> : 'the labor\'s .claude/agents/ (set a local path first)'}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -62,12 +117,39 @@ export function CommandView() {
       const tail = s.cwd.replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? s.cwd;
       out.push({ at: s.last, title: tail, detail: `${s.sessions} Claude session${s.sessions > 1 ? 's' : ''}`, kind: 'claude', pid: byPath.get(normPath(s.cwd))?.id });
     }
-    return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+    return out.sort((a, b) => b.at.localeCompare(a.at));
   }, [discovered, telemetry, projects]);
+
+  const [showShared, setShowShared] = useState(readShared);
+  const toggleShared = () => {
+    setShowShared((v) => {
+      try {
+        localStorage.setItem(SHARED_KEY, v ? '0' : '1');
+      } catch {
+        /* storage blocked */
+      }
+      return !v;
+    });
+  };
+
+  /** Labors that aren't done, each with its own heroes. Labors with a company or under way come first. */
+  const companies = useMemo(() => {
+    const rank = { active: 0, queued: 1, paused: 2, done: 3 } as const;
+    return projects
+      .filter((p) => p.status !== 'done')
+      .map((p) => {
+        const keys = ownerKeys(p);
+        return { p, heroes: agents.filter((a) => a.scope === 'project' && keys.has((a.owner ?? '').toLowerCase())) };
+      })
+      .sort((a, b) => (b.heroes.length ? 1 : 0) - (a.heroes.length ? 1 : 0) || rank[a.p.status] - rank[b.p.status] || PRIO_WEIGHT[a.p.priority] - PRIO_WEIGHT[b.p.priority]);
+  }, [projects, agents]);
+  const enlisted = companies.reduce((n, c) => n + c.heroes.length, 0);
+  const enlistedHot = companies.reduce((n, c) => n + c.heroes.filter((h) => h.usage?.last && Date.now() - new Date(h.usage.last).getTime() < WEEK_MS).length, 0);
+  const omensToday = signals.filter((s) => Date.now() - new Date(s.at).getTime() < DAY_MS).length;
 
   const byStatus = STATUS_ORDER.map((s) => ({ s, n: projects.filter((p) => p.status === s).length }));
   const total = Math.max(projects.length, 1);
-  const hotUnits = [...agents.map((a) => ({ ...a, k: 'HRO' })), ...skills.map((s) => ({ ...s, k: 'RLC' }))]
+  const hotUnits = [...agents.map((a) => ({ ...a, k: 'HRO' })), ...(showShared ? skills.map((s) => ({ ...s, k: 'RLC' })) : [])]
     .filter((u) => u.usage)
     .sort((a, b) => (b.usage!.count ?? 0) - (a.usage!.count ?? 0))
     .slice(0, 6);
@@ -86,26 +168,35 @@ export function CommandView() {
           tone="white"
         />
         <Stat
-          label="Heroes"
-          gr="ἥρωες"
-          value={agents.length}
-          sub={`${stats.usedAgents.length} with deeds on record`}
-          meter={agents.length ? stats.usedAgents.length / agents.length : 0}
+          label="Heroes in companies"
+          gr="ἑταιρεῖαι"
+          value={enlisted}
+          sub={`${enlistedHot} summoned this week · ${agents.length} on the whole roll`}
+          meter={enlisted ? enlistedHot / enlisted : 0}
           tone="cyan"
         />
         <Stat
-          label="Relics"
-          gr="κειμήλια"
-          value={skills.length}
-          sub={`${stats.usedSkills.length} wielded · ${discovered.length} repos seen`}
-          meter={skills.length ? stats.usedSkills.length / skills.length : 0}
+          label="Omens today"
+          gr="οἰωνοί"
+          value={omensToday}
+          sub={`commits + Claude sessions · ${discovered.length} repos watched`}
+          meter={Math.min(1, omensToday / 10)}
           tone="amber"
         />
       </div>
 
       <div className="cmd-main">
-        <Panel title="Map of the world" gr="οἰκουμένη" className="topo-panel" right={<span className="label">hover · click to open</span>}>
-          <Topology />
+        <Panel
+          title="Map of the world"
+          gr="οἰκουμένη"
+          className="topo-panel"
+          right={
+            <button className={cx('btn sm', showShared && 'primary')} onClick={toggleShared} aria-pressed={showShared} title="Also show heroes and relics that don't belong to a labor">
+              {showShared ? 'Hide shared' : 'Show shared'}
+            </button>
+          }
+        >
+          <Topology showShared={showShared} />
         </Panel>
         <Panel title="Trials at hand" gr="πεῖραι" className="directives" right={<span className="label">{directives.length} shown</span>}>
           {directives.length === 0 && <div className="empty">EVERY TRIAL IS WON. REST, ARCHON.</div>}
@@ -126,6 +217,18 @@ export function CommandView() {
         </Panel>
       </div>
 
+      <Panel title="Companies" gr="ἑταιρεῖαι" right={<span className="label">each labor and the heroes in its .claude/agents</span>}>
+        {companies.length === 0 ? (
+          <div className="empty">NO LABORS UNDER WAY</div>
+        ) : (
+          <div className="companies">
+            {companies.map(({ p, heroes }) => (
+              <Company key={p.id} p={p} heroes={heroes} />
+            ))}
+          </div>
+        )}
+      </Panel>
+
       <div className="cmd-lower">
         <Panel title="Tidings" gr="ἀγγελίαι">
           <ul className="feed">
@@ -141,7 +244,7 @@ export function CommandView() {
         <Panel title="Omens" gr="οἰωνοί">
           {signals.length === 0 && <div className="empty">NO OMENS YET. SET SCAN ROOTS IN THE FORGE</div>}
           <ul className="feed">
-            {signals.map((s, i) => (
+            {signals.slice(0, 8).map((s, i) => (
               <li key={i} className="feed-item sig" onClick={() => s.pid && openProject(s.pid)} style={{ cursor: s.pid ? 'pointer' : 'default' }}>
                 <span className="mono feed-at">{ago(s.at)}</span>
                 <span className={cx('sig-kind', s.kind)}>{s.kind === 'git' ? <IconGit size={13} /> : '◈'}</span>
@@ -165,7 +268,7 @@ export function CommandView() {
             ))}
           </div>
           <div className="hr" />
-          <div className="label" style={{ marginBottom: 8 }}>Most summoned</div>
+          <div className="label" style={{ marginBottom: 8 }}>{showShared ? 'Most summoned' : 'Most summoned heroes'}</div>
           {hotUnits.length === 0 && <div className="empty">THE ORACLE HAS HEARD NOTHING YET</div>}
           {hotUnits.map((u) => (
             <div key={u.id} className="use-row">

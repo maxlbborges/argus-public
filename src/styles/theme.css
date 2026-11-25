@@ -50,6 +50,29 @@
   --white: #f6f9ff;
 }
 
+/* GAIA Γαῖα — the earth itself: moss on old stone, bark and loam */
+:root[data-theme='gaia'] {
+  --acc: 118 146 66;        /* moss */
+  --acc-hot: 156 186 92;    /* sunlit moss */
+  --acc-deep: 54 72 30;     /* deep forest */
+  --tint: 20 24 12;         /* moss-tinted loam */
+  --hl: 194 150 98;         /* bark */
+  --warn: 212 162 74;       /* amber resin */
+  --ok: 150 192 172;        /* lichen */
+  --paper: 214 220 190;     /* weathered stone */
+
+  --bg: #0c0b07;
+  --bg-2: #12110b;
+  --fill: rgba(20, 19, 12, 0.86);
+  --fill-2: rgba(27, 25, 16, 0.92);
+
+  --ink: #ebe6d4;
+  --ink-2: #c3bda4;
+  --ink-dim: #8b8670;
+  --ink-faint: #4f4c3c;
+  --white: #f5f2e4;
+}
+
 :root {
   --edge: rgb(var(--paper) / 0.11);
   --edge-2: rgb(var(--paper) / 0.2);

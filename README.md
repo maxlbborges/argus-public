@@ -35,7 +35,7 @@ npm start            # API + built UI together on http://localhost:7077
 
 | View | Ἑλληνικά | What it shows |
 | --- | --- | --- |
-| **Agora** | ἀγορά | Tallies, the **map of the world** (you at the omphalos, labors on the inner ring, heroes and relics on the outer ring, with messengers running along active roads), trials at hand across all labors, tidings, and git + Claude-session omens |
+| **Agora** | ἀγορά | Tallies, the **map of the world** (you at the omphalos, labors on the inner ring, each labor's own heroes on the outer ring; shared heroes and relics appear with **Show shared**), trials at hand across all labors, **Companies** (each labor and the heroes in its `.claude/agents`, with how often and how recently each was summoned), tidings, and git + Claude-session omens |
 | **Labors** | ἆθλοι | Project cards (status, priority, progress, next action, git branch, Claude sessions). Click one to unroll its scroll: edit everything, manage its trials. Below: **unclaimed lands** (repos found on disk) and **Hermes** (GitHub) |
 | **Heroes** | ἥρωες | Your agents, each with a seal, scope, model, tools and how often they were summoned |
 | **Relics** | κειμήλια | Your skills, same treatment |
@@ -52,6 +52,7 @@ npm start            # API + built UI together on http://localhost:7077
 | Labor | Project |
 | Trial | Task |
 | Hero | Claude agent |
+| Company | The heroes that belong to one labor (agents in its `.claude/agents/`) |
 | Relic | Claude skill |
 | Archon | You (the `operator` setting) |
 | Realm | Who "presents" the app in the intro, `TERRA` by default |
@@ -94,8 +95,8 @@ src/             React UI — views/, components/, styles/ (theme.css tokens, ef
 data/seed.json   Initial projects (db.json is created next to it and git-ignored)
 ```
 
-Two glazes (color schemes) ship: **Melas** μέλας (Attic black-figure: terracotta and ochre on black) and **Aegean**
-Αἰγαῖον (deep sea blue with gold leaf). Switch with the swatches in the top bar, in the Forge, or `Ctrl+K → glaze`; the
+Three glazes (color schemes) ship: **Melas** μέλας (Attic black-figure: terracotta and ochre on black), **Aegean**
+Αἰγαῖον (deep sea blue with gold leaf) and **Gaia** Γαῖα (moss on old stone, bark and loam). Switch with the swatches in the top bar, in the Forge, or `Ctrl+K → glaze`; the
 choice is saved.
 
 Theme colors are RGB-triplet CSS variables at the top of `src/styles/theme.css`. To make your own, add a

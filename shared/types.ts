@@ -35,12 +35,13 @@ export interface Project {
   updatedAt: string;
 }
 
-export type ThemeId = 'melas' | 'aegean';
-export const THEME_IDS: ThemeId[] = ['melas', 'aegean'];
+export type ThemeId = 'melas' | 'aegean' | 'gaia';
+export const THEME_IDS: ThemeId[] = ['melas', 'aegean', 'gaia'];
 export const DEFAULT_THEME: ThemeId = 'melas';
 export const THEMES: { id: ThemeId; name: string; gr: string; hint: string }[] = [
   { id: 'melas', name: 'Melas', gr: 'μέλας', hint: 'Black-figure pottery: terracotta, black and ochre' },
   { id: 'aegean', name: 'Aegean', gr: 'Αἰγαῖον', hint: 'Deep sea blue with gold leaf' },
+  { id: 'gaia', name: 'Gaia', gr: 'Γαῖα', hint: 'Moss on old stone, bark and loam' },
 ];
 
 export interface Config {
