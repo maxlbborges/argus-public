@@ -245,20 +245,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     seenPetitions.current = ids;
   }, [state, toast]);
 
+  /** Agents found on disk, plus the guild's session heroes (the main Claude session itself, e.g. prometheus). */
+  const allAgents = useMemo<AgentUnit[]>(() => {
+    const sessionHeroes = (state?.config.guild ?? [])
+      .filter((g) => g.session && !units.agents.some((a) => a.name.toLowerCase() === g.name.toLowerCase()))
+      .map((g) => ({
+        id: `session:${g.name}`,
+        name: g.name,
+        description: 'The main Claude session, working with you directly. Employed wherever a Claude Code session is at work.',
+        tools: [],
+        scope: 'user' as const,
+        format: 'manual' as const,
+      }));
+    return [...sessionHeroes, ...units.agents];
+  }, [units.agents, state]);
+
   const liveByHero = useMemo(() => {
     const m = new Map<string, LiveAgent>();
     for (const l of live) {
-      const hero = heroForLive(l, units.agents);
+      const hero = heroForLive(l, allAgents);
       // the working entry wins over an older returned one for the same hero
       if (hero && (!m.has(hero.id) || (l.status === 'working' && m.get(hero.id)!.status !== 'working'))) m.set(hero.id, l);
     }
     return m;
-  }, [live, units.agents]);
+  }, [live, allAgents]);
 
   const employment = useMemo(() => {
     const m = new Map<string, Employment>();
     const projects = state?.projects ?? [];
     const now = Date.now();
+    // session heroes: the newest live session that belongs to a labor, else the newest session there in the past day
+    for (const g of (state?.config.guild ?? []).filter((x) => x.session)) {
+      const id = allAgents.find((a) => a.name.toLowerCase() === g.name.toLowerCase())?.id;
+      if (!id) continue;
+      const liveHit = liveSessions.map((s) => ({ s, p: laborForWork(s.cwd, s.prompt ?? '', projects) })).find((x) => x.p);
+      if (liveHit) {
+        m.set(id, { projectId: liveHit.p!.id, state: 'working', task: liveHit.s.prompt ?? 'Working in the session', step: liveHit.s.lastAction, at: liveHit.s.lastAt });
+        continue;
+      }
+      const past = (telemetry?.sessions ?? [])
+        .filter((s) => now - new Date(s.last).getTime() < LAST_EMPLOYED_MS)
+        .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) }))
+        .find((x) => x.p);
+      if (past) m.set(id, { projectId: past.p!.id, state: 'last', task: `${past.s.sessions} session${past.s.sessions === 1 ? '' : 's'} here`, at: past.s.last });
+    }
     for (const a of units.agents) {
       const l = liveByHero.get(a.id);
       if (l) {
@@ -273,7 +303,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }
     return m;
-  }, [units.agents, liveByHero, state]);
+  }, [units.agents, allAgents, liveByHero, liveSessions, telemetry, state]);
 
   const liveByLabor = useMemo(() => {
     const m = new Map<string, LiveSession>();
@@ -302,11 +332,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
-      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading,
+      state, discovered, agents: allAgents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading,
       view, setView, openProjectId, openProject, creating, setCreating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
     }),
-    [state, discovered, units, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading, view, setView, openProjectId, creating,
+    [state, discovered, units, allAgents, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading, view, setView, openProjectId, creating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
   );
 

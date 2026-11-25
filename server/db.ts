@@ -22,6 +22,7 @@ export const DEFAULT_CONFIG: Config = {
   telemetry: true,
   bootSequence: true,
   guild: [
+    { name: 'prometheus', role: 'Lead', session: true },
     { name: 'themis', role: 'Tests' },
     { name: 'hephaestus', role: 'Forge' },
     { name: 'atlas', role: 'Infrastructure' },

@@ -37,7 +37,7 @@ export function SystemView() {
     githubUser: c.githubUser,
     telemetry: c.telemetry,
     bootSequence: c.bootSequence,
-    guild: (c.guild ?? []).map((g) => `${g.name}: ${g.role}`).join('\n'),
+    guild: (c.guild ?? []).map((g) => `${g.name}: ${g.role}${g.session ? ' (session)' : ''}`).join('\n'),
   });
   type Form = ReturnType<typeof fromCfg>;
   const [f, setF] = useState<Form | null>(null);
@@ -85,7 +85,9 @@ export function SystemView() {
       bootSequence: f.bootSequence,
       guild: lines(f.guild).map((l) => {
         const [name, ...rest] = l.split(':');
-        return { name: (name ?? '').trim(), role: rest.join(':').trim() };
+        const role = rest.join(':').trim();
+        const session = /\(session\)\s*$/i.test(role);
+        return { name: (name ?? '').trim(), role: role.replace(/\s*\(session\)\s*$/i, ''), ...(session ? { session: true } : {}) };
       }),
     };
     try {
@@ -164,8 +166,8 @@ export function SystemView() {
             </label>
             <label className="field" style={{ gridColumn: '1 / -1' }}>
               <span className="label">The guild: heroes who serve every labor, one per line as name: function</span>
-              <textarea className="textarea" rows={Math.max(3, lines(f.guild).length + 1)} value={f.guild} onChange={(e) => set('guild', e.target.value)} placeholder={'themis: Tests\nhephaestus: Forge\natlas: Infrastructure'} />
-              <span className="mono faint hint">Each name is an agent in ~/.claude/agents. ARGUS places each hero under the labor it is employed on, and always keeps the guild on the map.</span>
+              <textarea className="textarea" rows={Math.max(3, lines(f.guild).length + 1)} value={f.guild} onChange={(e) => set('guild', e.target.value)} placeholder={'prometheus: Lead (session)\nthemis: Tests\nhephaestus: Forge\natlas: Infrastructure'} />
+              <span className="mono faint hint">Each name is an agent in ~/.claude/agents; mark the main Claude session&apos;s hero with (session). ARGUS places each hero under the labor it is employed on, and always keeps the guild on the map.</span>
             </label>
             <label className="field">
               <span className="label">GitHub user</span>

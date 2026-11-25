@@ -1,5 +1,5 @@
 import type {
-  AgentUnit, Config, DiscoveredProject, GithubState, LiveState, ManualUnit, Petition, Project, RootStatus, SkillUnit, StatePayload, SweepReport, Task, Telemetry,
+  AgentUnit, Config, DiscoveredProject, GithubState, LiveState, ManualUnit, Petition, PrChecks, Project, RootStatus, SkillUnit, StatePayload, SweepReport, Task, Telemetry,
 } from '../shared/types.ts';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -45,6 +45,7 @@ export const api = {
   live: () => req<LiveState>('GET', '/api/live'),
   judgePetition: (id: string, p: Partial<Petition>) => req<Petition>('PATCH', `/api/petitions/${id}`, p),
   deletePetition: (id: string) => req<void>('DELETE', `/api/petitions/${id}`),
+  petitionChecks: (refresh?: boolean) => req<Record<string, PrChecks[]>>('GET', `/api/petitions/checks${q(refresh)}`),
   addUnit: (kind: 'agents' | 'skills', u: Partial<ManualUnit>) => req<ManualUnit>('POST', `/api/units/${kind}`, u),
   deleteUnit: (kind: 'agents' | 'skills', id: string) => req<void>('DELETE', `/api/units/${kind}/${encodeURIComponent(id)}`),
 

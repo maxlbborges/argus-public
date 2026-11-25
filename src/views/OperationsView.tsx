@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { DiscoveredProject, Project, ProjectStatus } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { Meter, Panel, Prio, StatusChip } from '../components/bits.tsx';
-import { ago, cx, fuzzy, normPath, PRIO_WEIGHT, progress, STATUS_ORDER } from '../lib.ts';
+import { ago, cx, fuzzy, normPath, PRIO_WEIGHT, progress, sessionHeroName, STATUS_ORDER } from '../lib.ts';
 import { api } from '../api.ts';
 import { IconEye, IconFolder, IconGit, IconLink, IconPlus, IconRefresh, IconSearch } from '../components/Icons.tsx';
 
@@ -19,7 +19,7 @@ export function useSignalsFor() {
 }
 
 function ProjectCard({ p }: { p: Project }) {
-  const { openProject, liveByLabor } = useStore();
+  const { state, openProject, liveByLabor } = useStore();
   const live = liveByLabor.get(p.id);
   const sig = useSignalsFor()(p);
   const pr = progress(p);
@@ -36,7 +36,7 @@ function ProjectCard({ p }: { p: Project }) {
       {live && (
         <div className="live-line mono ellipsis">
           <span className="live-dot" aria-hidden />
-          Claude session live · {live.lastAction ?? 'working'}
+          {sessionHeroName(state)} at work · {live.prompt ?? live.lastAction ?? 'working'}
         </div>
       )}
       <p className="pcard-desc clamp-2">{p.description || <span className="faint">No tale told yet.</span>}</p>

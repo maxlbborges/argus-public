@@ -76,6 +76,8 @@ export interface GuildHero {
   name: string;
   /** Its function, e.g. "Tests". */
   role: string;
+  /** A session hero is the main Claude session itself (no agent file): it is employed wherever a session works. */
+  session?: boolean;
 }
 
 export interface ActivityEvent {
@@ -106,6 +108,15 @@ export interface Petition {
   decidedAt?: string;
   /** Your answer, if you wrote one. */
   note?: string;
+}
+
+/** CI status of one pull request linked from a petition. */
+export interface PrChecks {
+  url: string;
+  /** pass: every check green · fail · pending · none: the PR has no CI checks · unknown: couldn't read them */
+  state: 'pass' | 'fail' | 'pending' | 'none' | 'unknown';
+  checks: { name: string; bucket: string; link?: string }[];
+  error?: string;
 }
 
 export interface ManualUnit {
@@ -224,6 +235,8 @@ export interface LiveSession {
   cwd: string;
   lastAt: string;
   lastAction?: string;
+  /** First line of the latest request typed into the session: what it is working on. */
+  prompt?: string;
 }
 
 /** A skill or /slash command used in the last few minutes. `where`: the session folder, or the hero that used it. */

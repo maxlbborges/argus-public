@@ -24,13 +24,13 @@ export const VIEW_META: Record<View, { title: string; gr: string; sub: string }>
 };
 
 export function Rail() {
-  const { view, setView, state, live, liveByLabor, liveByRelic } = useStore();
+  const { view, setView, state, live, liveByLabor, liveByRelic, employment } = useStore();
   const counts = useMemo(() => {
     const active = state?.projects.filter((p) => p.status === 'active').length ?? 0;
-    const working = live.filter((l) => l.status === 'working').length;
+    const working = Math.max(live.filter((l) => l.status === 'working').length, [...employment.values()].filter((e) => e.state === 'working').length);
     const petitions = state?.petitions.filter((p) => p.status === 'pending').length ?? 0;
     return { command: petitions, operations: active, agents: working, skills: liveByRelic.size } as Partial<Record<View, number>>;
-  }, [state, live, liveByRelic]);
+  }, [state, live, liveByRelic, employment]);
   return (
     <nav className="rail">
       <div className="rail-emblem" title={`A ${state?.config.realm ?? ''} work`}>

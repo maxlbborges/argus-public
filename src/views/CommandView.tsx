@@ -4,7 +4,7 @@ import { useStore } from '../store.tsx';
 import { Topology } from '../components/Topology.tsx';
 import { Petitions } from '../components/Petitions.tsx';
 import { Meter, Panel, Prio, Sigil, StatusChip, TaskBox } from '../components/bits.tsx';
-import { ago, cx, heroForLive, normPath, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
+import { ago, cx, heroForLive, normPath, sessionHeroName, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
 import { api } from '../api.ts';
 import { IconGit } from '../components/Icons.tsx';
 
@@ -49,7 +49,7 @@ function useRoles(): Map<string, string> {
 }
 
 function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
-  const { openProject, liveByLabor, employment } = useStore();
+  const { state, openProject, liveByLabor, employment } = useStore();
   const roles = useRoles();
   const session = liveByLabor.get(p.id);
   const now = Date.now();
@@ -66,7 +66,7 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
       {session && (
         <div className="live-line mono ellipsis">
           <span className="live-dot" aria-hidden />
-          Claude session live · {session.lastAction ?? 'working'}
+          {sessionHeroName(state)} at work · {session.prompt ?? session.lastAction ?? 'working'}
         </div>
       )}
       {next && (

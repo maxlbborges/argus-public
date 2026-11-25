@@ -52,7 +52,7 @@ npm start            # API + built UI together on http://localhost:7077
 | Labor | Project |
 | Trial | Task |
 | Hero | Claude agent |
-| Guild | Your heroes who serve every labor (agents in `~/.claude/agents/`), each with a function: by default themis = Tests, hephaestus = Forge, atlas = Infrastructure. Edit it in the Forge |
+| Guild | Your heroes who serve every labor, each with a function: prometheus = Lead (the main Claude session itself, a *session hero* with no agent file), themis = Tests, hephaestus = Forge, atlas = Infrastructure (agents in `~/.claude/agents/`). Edit it in the Forge |
 | Company | The heroes employed on one labor: working on it now, just returned from it, or last worked on it in the past day (plus any agents in the labor's own `.claude/agents/`) |
 | Relic | Claude skill |
 | Archon | You (the `operator` setting) |
@@ -81,6 +81,11 @@ curl -s -X POST http://127.0.0.1:7077/api/petitions -H 'Content-Type: applicatio
   "links": [{ "label": "PR #3", "url": "https://github.com/you/repo/pull/3" }]
 }'
 ```
+
+**An approval here never replaces CI.** When a petition links a GitHub pull request, ARGUS reads its checks with the
+GitHub CLI (`gh pr checks`, using your own `gh` login) and shows them on the card. Grant / Reviewed stays closed until
+every check passes, and the server refuses it too: failing, still-running, unreadable or missing checks all block it.
+GitHub branch protection would enforce this on GitHub itself, but it needs GitHub Pro or a public repo.
 
 `kind` is `review` (please look), `approval` (may I?) or `tidings` (for your information). `labor` can be a labor's
 id, codename, name, or any path inside its folder.

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { Petition } from '../../shared/types.ts';
+import { useEffect, useState } from 'react';
+import type { Petition, PrChecks } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { api } from '../api.ts';
 import { ago, cx } from '../lib.ts';
@@ -12,12 +12,48 @@ const KIND: Record<Petition['kind'], { label: string; yes: string; no: string }>
   tidings: { label: 'Brings tidings', yes: 'Seen', no: 'Dismiss' },
 };
 
-function PetitionCard({ p }: { p: Petition }) {
+const CHECK_LABEL: Record<PrChecks['state'], string> = {
+  pass: 'all checks pass',
+  fail: 'checks failing',
+  pending: 'checks running',
+  none: 'no CI checks on this PR',
+  unknown: "couldn't read checks",
+};
+
+/** Why the grant button is closed, or undefined when every linked PR's CI is green. */
+function gateReason(checks: PrChecks[] | undefined, hasPr: boolean): string | undefined {
+  if (!hasPr) return undefined;
+  if (!checks) return 'Reading CI checks…';
+  const bad = checks.find((c) => c.state !== 'pass');
+  return bad ? `CI must pass first: ${CHECK_LABEL[bad.state]}` : undefined;
+}
+
+function Checks({ list }: { list: PrChecks[] }) {
+  return (
+    <div className="pr-checks">
+      {list.map((c) => (
+        <div key={c.url} className={cx('pr-check', c.state)}>
+          <span className="pr-check-state mono">{c.state === 'pass' ? '✓' : c.state === 'fail' ? '✕' : c.state === 'pending' ? '…' : '!'} {CHECK_LABEL[c.state]}</span>
+          {c.checks.map((x) => (
+            <a key={x.name} href={x.link} target="_blank" rel="noreferrer" className={cx('pr-check-item mono', x.bucket)} onClick={(e) => e.stopPropagation()}>
+              {x.bucket === 'pass' ? '✓' : x.bucket === 'fail' || x.bucket === 'cancel' ? '✕' : x.bucket === 'pending' ? '…' : '·'} {x.name}
+            </a>
+          ))}
+          {c.error && <span className="mono dim">{c.error}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PetitionCard({ p, checks }: { p: Petition; checks?: PrChecks[] }) {
   const { state, act, openProject } = useStore();
   const [note, setNote] = useState('');
   const labor = state?.projects.find((x) => x.id === p.projectId);
   const k = KIND[p.kind];
   const judge = (status: Petition['status']) => void act(() => api.judgePetition(p.id, { status, ...(note.trim() ? { note } : {}) }));
+  const hasPr = p.links.some((l) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(l.url));
+  const blocked = gateReason(checks, hasPr);
   return (
     <article className={cx('petition', p.kind)}>
       <div className="petition-head">
@@ -42,15 +78,17 @@ function PetitionCard({ p }: { p: Petition }) {
           ))}
         </div>
       )}
+      {checks && checks.length > 0 && <Checks list={checks} />}
       <div className="petition-actions">
         <input className="input" placeholder="answer (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="btn sm ghost" onClick={() => judge('denied')}>
           {k.no}
         </button>
-        <button className="btn sm primary" onClick={() => judge('granted')}>
+        <button className="btn sm primary" onClick={() => judge('granted')} disabled={!!blocked} title={blocked}>
           {k.yes}
         </button>
       </div>
+      {blocked && <div className="petition-gate mono">{blocked}</div>}
     </article>
   );
 }
@@ -59,8 +97,22 @@ function PetitionCard({ p }: { p: Petition }) {
 export function Petitions() {
   const { state, act } = useStore();
   const [showJudged, setShowJudged] = useState(false);
+  const [checks, setChecks] = useState<Record<string, PrChecks[]>>({});
   const all = state?.petitions ?? [];
   const pending = all.filter((p) => p.status === 'pending');
+  const pendingKey = pending.map((p) => p.id).join(',');
+  // CI status of linked pull requests: on load, when petitions change, and every 30s while any wait
+  useEffect(() => {
+    if (!pendingKey) return;
+    let stop = false;
+    const load = () => void api.petitionChecks().then((c) => !stop && setChecks(c)).catch(() => {});
+    load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [pendingKey]);
   const judged = all.filter((p) => p.status !== 'pending').slice(0, 6);
   if (!pending.length && !showJudged) {
     return judged.length ? (
@@ -90,7 +142,7 @@ export function Petitions() {
     >
       <div className="petition-list">
         {pending.map((p) => (
-          <PetitionCard key={p.id} p={p} />
+          <PetitionCard key={p.id} p={p} checks={checks[p.id]} />
         ))}
         {pending.length === 0 && <div className="empty">NO PETITIONS AWAIT YOU</div>}
       </div>

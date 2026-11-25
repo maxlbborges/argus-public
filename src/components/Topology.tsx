@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AgentUnit, Project, SkillUnit } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
-import { ago, cx, PRIO_WEIGHT, progress } from '../lib.ts';
+import { ago, cx, PRIO_WEIGHT, progress, sessionHeroName } from '../lib.ts';
 
 const W = 900;
 const H = 560;
@@ -41,11 +41,19 @@ const statusColor: Record<string, string> = {
 /** `showShared`: also draw heroes and relics that don't belong to a labor (user, plugin, manual). Off by default to keep the map readable. */
 /** One line on what a hero is doing now, or what it last did. */
 function HeroDoing({ u }: { u: Unit }) {
-  const { liveByHero, liveByRelic } = useStore();
+  const { liveByHero, liveByRelic, employment } = useStore();
   if (u.kind === 'skill') {
     const r = liveByRelic.get(u.id);
     return r ? <div className="tip-doing live">⚡ In use {ago(r.at)} ago</div> : null;
   }
+  const e = employment.get(u.id);
+  if (e?.state === 'working')
+    return (
+      <div className="tip-doing live">
+        <b>Now:</b> {e.task}
+        {e.step && <span className="tip-step"> · {e.step}</span>}
+      </div>
+    );
   const l = liveByHero.get(u.id);
   if (l?.status === 'working')
     return (
@@ -108,7 +116,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
     // anything at work is always on the map, even while shared heroes and relics are hidden
     const guildNames = new Set((state?.config.guild ?? []).map((g) => g.name.toLowerCase()));
     // anything at work, and every guild hero, is always on the map
-    const isLive = (u: Unit) => (u.kind === 'agent' ? liveByHero.get(u.id)?.status === 'working' || guildNames.has(u.name.toLowerCase()) : liveByRelic.has(u.id));
+    const isLive = (u: Unit) => (u.kind === 'agent' ? (liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || guildNames.has(u.name.toLowerCase()) : liveByRelic.has(u.id));
     const top = (showShared ? shared : shared.filter(isLive))
       .sort((a, b) => (b.usage?.count ?? 0) - (a.usage?.count ?? 0) || a.name.localeCompare(b.name))
       .slice(0, MAX_SHARED);
@@ -207,10 +215,10 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
             <g
               key={u.id}
               transform={`translate(${u.x},${u.y})`}
-              className={cx('unode', u.u.kind, u.hot && 'hot', (liveByHero.get(u.id)?.status === 'working' || liveByRelic.has(u.id)) && 'live', dim(u.id) && 'faded')}
+              className={cx('unode', u.u.kind, u.hot && 'hot', ((liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || liveByRelic.has(u.id)) && 'live', dim(u.id) && 'faded')}
               onMouseEnter={() => setHover(u.id)}
             >
-              {(u.hot || liveByHero.get(u.id)?.status === 'working' || liveByRelic.has(u.id)) && <circle r="6" className="pulse" />}
+              {(u.hot || (liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || liveByRelic.has(u.id)) && <circle r="6" className="pulse" />}
               {u.u.kind === 'agent' ? (
                 <path d={`M0,${-s - 1} L${s},${s} L${-s},${s}Z`} />
               ) : (
@@ -299,7 +307,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
               <div className="mono dim tip-meta">
                 {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} trials
               </div>
-              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ Claude session live · {liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
+              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ {sessionHeroName(state)} at work · {liveByLabor.get(hovered.p.id)!.prompt ?? liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
               {hovered.p.nextAction && <div className="tip-next">❧ {hovered.p.nextAction}</div>}
             </>
           ) : (

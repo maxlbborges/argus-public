@@ -8,6 +8,7 @@ import { discoverProjects, probePath } from './scan.ts';
 import { CLAUDE_DIR, scanUnits } from './claude.ts';
 import { readTelemetry } from './telemetry.ts';
 import { readLive } from './live.ts';
+import { isPrUrl, prChecks } from './checks.ts';
 import { fetchGithub } from './github.ts';
 import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
 
@@ -145,7 +146,11 @@ app.put(
         set(
           'guild',
           b.guild
-            .map((g) => ({ name: text((g as { name?: unknown })?.name, 60).toLowerCase(), role: text((g as { role?: unknown })?.role, 40) }))
+            .map((g) => ({
+              name: text((g as { name?: unknown })?.name, 60).toLowerCase(),
+              role: text((g as { role?: unknown })?.role, 40),
+              ...((g as { session?: unknown })?.session === true ? { session: true } : {}),
+            }))
             .filter((g) => g.name)
             .slice(0, 20),
         );
@@ -553,12 +558,39 @@ app.post(
   }),
 );
 
+/** CI status for every pull request linked from a pending petition: { [petitionId]: PrChecks[] }. */
+app.get(
+  '/api/petitions/checks',
+  wrap(async (req, res) => {
+    const fresh = req.query.refresh === '1';
+    const pending = getDb().petitions.filter((p) => p.status === 'pending');
+    const entries = await Promise.all(
+      pending.map(async (p) => [p.id, await Promise.all(p.links.filter((l) => isPrUrl(l.url)).map((l) => prChecks(l.url, fresh)))] as const),
+    );
+    res.json(Object.fromEntries(entries.filter(([, list]) => list.length)));
+  }),
+);
+
 app.patch(
   '/api/petitions/:id',
-  wrap((req, res) => {
+  wrap(async (req, res) => {
     const p = getDb().petitions.find((x) => x.id === req.params.id);
     if (!p) throw new HttpError(404, 'Petition not found');
     const b = req.body ?? {};
+    // An approval in ARGUS never replaces CI: a petition about a pull request can only be granted once every check passes.
+    if (b.status === 'granted' && p.status !== 'granted') {
+      for (const l of p.links.filter((x) => isPrUrl(x.url))) {
+        const c = await prChecks(l.url, true);
+        if (c.state !== 'pass') {
+          const why =
+            c.state === 'fail' ? `checks failing: ${c.checks.filter((x) => x.bucket === 'fail' || x.bucket === 'cancel').map((x) => x.name).join(', ')}`
+            : c.state === 'pending' ? 'checks still running'
+            : c.state === 'none' ? 'it has no CI checks'
+            : `its checks couldn't be read (${c.error ?? 'unknown error'})`;
+          throw new HttpError(409, `${l.label}: CI must pass first, ${why}`);
+        }
+      }
+    }
     mutate(() => {
       if ('note' in b) p.note = text(b.note, 1000) || undefined;
       if ('status' in b) {

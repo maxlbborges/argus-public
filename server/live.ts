@@ -96,6 +96,29 @@ export function relicsIn(tail: string, since: number, where: string): LiveRelic[
   return out;
 }
 
+/** First line of the newest thing the user typed into a session (skipping tool results and system notes). */
+function lastPrompt(tail: string): string | undefined {
+  const lines = tail.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!;
+    if (!line.includes('"type":"user"') || line.includes('"tool_result"')) continue;
+    try {
+      const obj = JSON.parse(line);
+      if (obj?.isMeta || obj?.isSidechain) continue;
+      const c = obj?.message?.content;
+      const texts = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((x) => x?.type === 'text').map((x) => String(x.text ?? '')) : [];
+      for (const t of texts) {
+        const first = t.trim().split('\n')[0]!.trim();
+        if (!first || first.startsWith('<') || first.startsWith('[') || /^caveat:/i.test(first)) continue;
+        return first.slice(0, 140);
+      }
+    } catch {
+      /* cut line */
+    }
+  }
+  return undefined;
+}
+
 function lastCwd(tail: string): string | undefined {
   const all = [...tail.matchAll(/"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"/g)];
   const raw = all.pop()?.[1];
@@ -129,7 +152,9 @@ export async function readLive(): Promise<LiveState> {
       const tail = await readSlice(file, 'tail', 256 * 1024);
       const cwd = lastCwd(tail);
       if (now - mtime <= SESSION_LIVE_MS && cwd) {
-        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: new Date(mtime).toISOString(), lastAction: lastAction(tail) });
+        // long tool output can push the last request far back; look further only when the short tail doesn't have it
+        const prompt = lastPrompt(tail) ?? lastPrompt(await readSlice(file, 'tail', 4 * 1024 * 1024));
+        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: new Date(mtime).toISOString(), lastAction: lastAction(tail), prompt });
       }
       relics.push(...relicsIn(tail, now - RELIC_LIVE_MS, cwd ?? ''));
     }

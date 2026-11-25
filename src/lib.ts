@@ -122,3 +122,9 @@ export function laborForWork(cwd: string | undefined, description: string, proje
 
 /** How long an idle hero stays shown under the labor it last worked on. */
 export const LAST_EMPLOYED_MS = 24 * 3600 * 1000;
+
+/** Display name for "a Claude Code session is working": the guild's session hero (e.g. Prometheus), or plain wording. */
+export function sessionHeroName(state: { config: { guild?: { name: string; session?: boolean }[] } } | null | undefined): string {
+  const g = state?.config.guild?.find((x) => x.session);
+  return g ? g.name.charAt(0).toUpperCase() + g.name.slice(1) : 'Claude session';
+}
