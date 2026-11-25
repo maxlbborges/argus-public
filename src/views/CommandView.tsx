@@ -149,7 +149,7 @@ function Guild() {
                       ? <>Working on <b>{labor.codename}</b>{e.step ? ` · ${e.step}` : ''}</>
                       : e.state === 'returned'
                         ? <>Returned from <b>{labor.codename}</b> · {ago(e.at)} ago</>
-                        : <>Last on <b>{labor.codename}</b> · {ago(e.at)} ago</>
+                        : <>Idle · last on <b>{labor.codename}</b> {ago(e.at)} ago</>
                     : 'Idle'}
               </span>
             </span>
@@ -233,7 +233,8 @@ export function CommandView() {
         const keys = ownerKeys(p);
         // the labor's own project-scoped heroes, plus any hero employed on it right now or in the past day
         const own = agents.filter((a) => a.scope === 'project' && keys.has((a.owner ?? '').toLowerCase()));
-        const employed = agents.filter((a) => employment.get(a.id)?.projectId === p.id && !own.includes(a));
+        // only heroes working here now or just back (≤30 min); an older last task doesn't keep them in the company
+        const employed = agents.filter((a) => { const e = employment.get(a.id); return e?.projectId === p.id && e.state !== 'last' && !own.includes(a); });
         const busyFirst = (a: AgentUnit) => ({ working: 0, returned: 1, last: 2 })[employment.get(a.id)?.state ?? 'last'];
         return { p, heroes: [...employed.sort((x, y) => busyFirst(x) - busyFirst(y)), ...own] };
       })

@@ -97,8 +97,9 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
     const attached = new Map<string, Unit[]>();
     const shared: Unit[] = [];
     for (const u of units) {
-      // a hero stands beside the labor it is employed on (working, just returned, or last day); else its own project's
-      const employedOn = u.kind === 'agent' ? employment.get(u.id)?.projectId : undefined;
+      // a hero stands beside a labor only while it works there or just came back (≤30 min); idle heroes go back to the ring
+      const emp = u.kind === 'agent' ? employment.get(u.id) : undefined;
+      const employedOn = emp && emp.state !== 'last' ? emp.projectId : undefined;
       const parent =
         (employedOn ? pnodes.find((pn) => pn.id === employedOn) : undefined) ??
         (u.scope === 'project' && u.owner ? byName.get(u.owner.toLowerCase()) ?? byPathTail.get(u.owner.toLowerCase()) : undefined);
@@ -218,7 +219,8 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
               className={cx('unode', u.u.kind, u.hot && 'hot', ((liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || liveByRelic.has(u.id)) && 'live', dim(u.id) && 'faded')}
               onMouseEnter={() => setHover(u.id)}
             >
-              {(u.hot || (liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || liveByRelic.has(u.id)) && <circle r="6" className="pulse" />}
+              {/* only live work pulses; recent use is a quiet outline */}
+              {(liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working' || liveByRelic.has(u.id)) && <circle r="6" className="pulse" />}
               {u.u.kind === 'agent' ? (
                 <path d={`M0,${-s - 1} L${s},${s} L${-s},${s}Z`} />
               ) : (
@@ -331,7 +333,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
         <span><i className="lg-diamond" /> labor</span>
         <span><i className="lg-tri" /> hero</span>
         <span><i className="lg-sq" /> relic</span>
-        <span><i className="lg-hot" /> summoned ≤7d</span>
+        <span><i className="lg-hot" /> used this week</span>
         <span><i className="lg-live" /> at work now</span>
         {graph.hidden > 0 && <span className="faint">+{graph.hidden} shared {showShared ? 'not shown' : 'hidden'}</span>}
       </div>

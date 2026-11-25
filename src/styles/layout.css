@@ -343,7 +343,7 @@
 .topo .unode.agent path { stroke: var(--white); }
 .topo .unode.skill rect { stroke: var(--amber); }
 .topo .unode.hot path,
-.topo .unode.hot rect:not([fill='transparent']) { fill: var(--red-hot); stroke: var(--red-hot); }
+.topo .unode.hot rect:not([fill='transparent']) { fill: var(--bg); stroke: var(--red-hot); stroke-width: 1.8; }
 .topo .unode .pulse { fill: none; stroke: var(--red-hot); animation: pulse-ring 2.2s ease-out infinite; }
 .topo .pnode { cursor: pointer; }
 .topo .pn-body { fill: rgba(5, 6, 8, 0.95); stroke-width: 1.6; }
@@ -386,7 +386,7 @@
 .topo-legend .lg-diamond { transform: rotate(45deg); border-color: var(--red-hot); }
 .topo-legend .lg-tri { border: 0; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid var(--white); }
 .topo-legend .lg-sq { border-color: var(--amber); }
-.topo-legend .lg-hot { background: var(--red-hot); border-color: var(--red-hot); }
+.topo-legend .lg-hot { background: transparent; border-color: var(--red-hot); border-width: 2px; }
 
 .directives { display: flex; flex-direction: column; }
 .dir-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -1004,3 +1004,4 @@
 .pr-check-item.fail, .pr-check-item.cancel { color: var(--red-hot); }
 .pr-check-item.pending { color: var(--amber); }
 .petition-gate { font-size: 11px; color: var(--amber); }
+.ready.recent { color: var(--ink-dim); }

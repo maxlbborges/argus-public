@@ -53,7 +53,7 @@ npm start            # API + built UI together on http://localhost:7077
 | Trial | Task |
 | Hero | Claude agent |
 | Guild | Your heroes who serve every labor, each with a function: prometheus = Lead (the main Claude session itself, a *session hero* with no agent file), themis = Tests, hephaestus = Forge, atlas = Infrastructure (agents in `~/.claude/agents/`). Edit it in the Forge |
-| Company | The heroes employed on one labor: working on it now, just returned from it, or last worked on it in the past day (plus any agents in the labor's own `.claude/agents/`) |
+| Company | The heroes employed on one labor: working on it now or back from it within 30 minutes (plus any agents in the labor's own `.claude/agents/`) |
 | Relic | Claude skill |
 | Archon | You (the `operator` setting) |
 | Realm | Who "presents" the app in the intro, `TERRA` by default |
@@ -136,7 +136,13 @@ Greek, **JetBrains Mono** for paths and numbers.
 
 ### How ARGUS knows where a hero is employed
 
-ARGUS matches each run to a labor: first a labor named in the task description ("Themis checks **Example App** lint…"),
-otherwise the labor whose folder the launching Claude session was working in. A hero working now, or back within
-30 minutes, or whose last task was in the past day, stands beside that labor on the map and in its company. Guild
-heroes are always on the map, even with shared heroes hidden.
+Only real, current work looks active. A hero stands beside a labor (on the map and in its company) while it works
+there, and for 30 minutes after it returns. After that it goes back to the outer ring, and the guild strip says
+"Idle · last on <labor>". Used-this-week is a quiet outline, never a pulse or a fill.
+
+- **Heroes** are matched to a labor by the labor named in their task ("Themis checks **Example App** lint…"), else by
+  the folder the launching session was in.
+- **Prometheus** (the main session) is matched by the folder the session is working in first, and by its latest
+  prompt only when that folder belongs to no labor, since prompts often mention other projects.
+
+Guild heroes are always on the map, even with shared heroes hidden.

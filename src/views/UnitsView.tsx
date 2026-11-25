@@ -13,8 +13,9 @@ const SCOPE_GR: Record<string, string> = { all: 'πάντες', user: 'ἴδιο
 const WEEK = 7 * 24 * 3600 * 1000;
 
 function readiness(u: AnyUnit): { label: string; cls: string } {
-  if (u.usage?.last && Date.now() - new Date(u.usage.last).getTime() < WEEK) return { label: 'SUMMONED', cls: 'deployed' };
-  if (u.usage) return { label: 'PROVEN', cls: 'tested' };
+  // only live work reads as active (IN ACTION / RETURNED, set by the card); recent use is just history
+  if (u.usage?.last && Date.now() - new Date(u.usage.last).getTime() < WEEK) return { label: 'AT REST · USED THIS WEEK', cls: 'recent' };
+  if (u.usage) return { label: 'AT REST · PROVEN', cls: 'tested' };
   return { label: 'AT REST', cls: 'standby' };
 }
 
@@ -22,7 +23,7 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
   const { act, refreshUnits, toast, liveByHero, liveByRelic } = useStore();
   const l = kind === 'agents' ? liveByHero.get(u.id) : undefined;
   const rl = kind === 'skills' ? liveByRelic.get(u.id) : undefined;
-  const r = l?.status === 'working' ? { label: 'IN ACTION', cls: 'deployed live' } : rl ? { label: 'IN USE', cls: 'deployed live' } : readiness(u);
+  const r = l?.status === 'working' ? { label: 'IN ACTION', cls: 'deployed live' } : l?.status === 'returned' ? { label: 'RETURNED', cls: 'deployed' } : rl ? { label: 'IN USE', cls: 'deployed live' } : readiness(u);
   return (
     <article className={cx('ucard cut', kind, r.cls)}>
       <div className="row ucard-top">
@@ -147,7 +148,7 @@ export function UnitsView({ kind }: { kind: Kind }) {
     return out;
   }, [list, scope, q, sort]);
 
-  const deployed = list.filter((u) => readiness(u).cls === 'deployed').length;
+  const deployed = list.filter((u) => readiness(u).cls === 'recent').length;
   const runs = list.reduce((n, u) => n + (u.usage?.count ?? 0), 0);
   const tele = store.telemetry;
 
@@ -159,7 +160,7 @@ export function UnitsView({ kind }: { kind: Kind }) {
           <b>{list.length}</b>
         </div>
         <div className="us-cell cut">
-          <span className="label">Summoned ≤ 7d</span>
+          <span className="label">Used this week</span>
           <b className="red">{deployed}</b>
         </div>
         <div className="us-cell cut">

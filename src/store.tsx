@@ -278,7 +278,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const g of (state?.config.guild ?? []).filter((x) => x.session)) {
       const id = allAgents.find((a) => a.name.toLowerCase() === g.name.toLowerCase())?.id;
       if (!id) continue;
-      const liveHit = liveSessions.map((s) => ({ s, p: laborForWork(s.cwd, s.prompt ?? '', projects) })).find((x) => x.p);
+      // a session works in its own folder: that wins; the prompt only helps when the folder belongs to no labor
+      // (prompts often mention other projects, e.g. "why is themis always on example-app?" asked from the ARGUS folder)
+      const liveHit = liveSessions
+        .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) ?? laborForWork(undefined, s.prompt ?? '', projects) }))
+        .find((x) => x.p);
       if (liveHit) {
         m.set(id, { projectId: liveHit.p!.id, state: 'working', task: liveHit.s.prompt ?? 'Working in the session', step: liveHit.s.lastAction, at: liveHit.s.lastAt });
         continue;
