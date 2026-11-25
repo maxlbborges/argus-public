@@ -10,65 +10,61 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(900px 520px at 92% -8%, rgb(var(--acc) / 0.2), transparent 60%),
-    radial-gradient(700px 500px at -10% 110%, rgb(var(--acc) / 0.1), transparent 60%),
-    radial-gradient(1200px 800px at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
+    radial-gradient(900px 520px at 92% -8%, rgb(var(--hl) / 0.1), transparent 60%),
+    radial-gradient(700px 500px at -10% 110%, rgb(var(--acc) / 0.12), transparent 60%),
+    radial-gradient(1200px 800px at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.65) 100%);
 }
+/* fluted columns: faint vertical channels, like the shaft of a Doric column */
 .atmo .grid {
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 48px 48px;
+  background-image: repeating-linear-gradient(90deg, transparent 0 34px, var(--grid) 34px 35px, transparent 35px 38px, var(--grid) 38px 39px, transparent 39px 72px);
   mask-image: radial-gradient(ellipse at 60% 30%, #000 20%, transparent 75%);
 }
 .atmo .noise {
   position: absolute;
   inset: -50%;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  animation: grain 1.2s steps(6) infinite;
+  opacity: 0.045;
+  /* still marble grain, not animated film grain */
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='n'><feTurbulence type='turbulence' baseFrequency='.012 .05' numOctaves='4' seed='7' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
-.atmo .scan {
+/* the name carved large in the corner, like an inscription on a stele */
+.atmo .inscription {
   position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
-  opacity: 0.5;
-}
-.atmo .sweep {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 140px;
-  background: linear-gradient(180deg, transparent, rgb(var(--acc-hot) / 0.035), transparent);
-  animation: sweep 9s linear infinite;
-}
-.atmo .kanji {
-  position: absolute;
-  right: -40px;
-  bottom: -90px;
-  font-family: var(--font-jp);
-  font-weight: 900;
-  font-size: 420px;
+  right: -30px;
+  bottom: -70px;
+  font-family: var(--font-gr);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 300px;
   line-height: 1;
+  letter-spacing: 0.04em;
   color: transparent;
-  -webkit-text-stroke: 1px rgb(var(--acc) / 0.08);
+  -webkit-text-stroke: 1px rgb(var(--hl) / 0.07);
   writing-mode: vertical-rl;
   user-select: none;
 }
-
-@keyframes grain {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-5%, 3%); }
-  40% { transform: translate(4%, -6%); }
-  60% { transform: translate(-3%, 5%); }
-  80% { transform: translate(6%, 2%); }
-  100% { transform: translate(0, 0); }
+/* a band of Greek key running along the very bottom of the screen */
+.atmo .frieze {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 30px;
+  height: 10px;
+  opacity: 0.08;
 }
-@keyframes sweep {
-  from { top: -140px; }
-  to { top: 100%; }
+
+/* ---------- meander (Greek key) utility ---------- */
+.meander {
+  display: block;
+  background: var(--hl-c);
+  -webkit-mask: var(--meander) left center / auto 100% repeat-x;
+  mask: var(--meander) left center / auto 100% repeat-x;
+}
+
+/* a slow glow, like coals in a hearth */
+@keyframes ember {
+  50% { opacity: 0.35; }
 }
 @keyframes blink {
   50% { opacity: 0.15; }
@@ -76,15 +72,6 @@
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
-}
-@keyframes flicker {
-  0%, 100% { opacity: 1; }
-  41% { opacity: 1; }
-  42% { opacity: 0.4; }
-  43% { opacity: 1; }
-  77% { opacity: 1; }
-  78% { opacity: 0.6; }
-  79% { opacity: 1; }
 }
 @keyframes dash {
   to { stroke-dashoffset: -40; }
@@ -100,13 +87,6 @@
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
-@keyframes glitch-a {
-  0%, 100% { clip-path: inset(0 0 0 0); transform: none; }
-  20% { clip-path: inset(10% 0 60% 0); transform: translate(-3px, 0); }
-  40% { clip-path: inset(50% 0 20% 0); transform: translate(3px, 0); }
-  60% { clip-path: inset(30% 0 40% 0); transform: translate(-2px, 0); }
-  80% { clip-path: inset(70% 0 5% 0); transform: translate(2px, 0); }
-}
 
 /* stagger-in for view content */
 .rise > * {
@@ -119,38 +99,6 @@
 .rise > *:nth-child(6) { animation-delay: 0.25s; }
 .rise > *:nth-child(n + 7) { animation-delay: 0.3s; }
 
-/* glitch text on hover: needs data-text attr */
-.glitch {
-  position: relative;
-  display: inline-block;
-}
-.glitch::before,
-.glitch::after {
-  content: attr(data-text);
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-.glitch::before {
-  color: var(--red-hot);
-}
-.glitch::after {
-  color: var(--cyan);
-}
-.glitch:hover::before {
-  opacity: 0.8;
-  animation: glitch-a 0.35s steps(2) 2;
-}
-.glitch:hover::after {
-  opacity: 0.5;
-  animation: glitch-a 0.35s steps(2) reverse 2;
-}
-
-.flicker {
-  animation: flicker 6s infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -159,7 +107,6 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-  .atmo .sweep,
   .atmo .noise {
     display: none;
   }

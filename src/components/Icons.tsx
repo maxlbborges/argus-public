@@ -15,36 +15,41 @@ const base = (size = 18): SVGProps<SVGSVGElement> => ({
 
 export const IconCommand = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M12 2 21 7v10l-9 5-9-5V7z" />
-    <path d="M12 8 16 10.5v4L12 17l-4-2.5v-4z" />
+    <path d="M3 9 12 4l9 5z" />
+    <path d="M5 11v7M9.7 11v7M14.3 11v7M19 11v7" />
+    <path d="M3 20h18M4 9.5h16" />
   </svg>
 );
 export const IconOps = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M3 4h7v7H3zM14 4h7v4h-7zM14 11h7v9h-7zM3 14h7v6H3z" />
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="6.5" />
+    <path d="M8.5 15.5 12 8l3.5 7.5" />
   </svg>
 );
 export const IconAgent = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M12 3 19 6v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" />
-    <path d="M9 11h6M12 8v6" />
+    <path d="M5 13c0-5 3-9 8-9 4 0 6 3 6 7v4l-3 1v4H9v-3l-4-1z" />
+    <path d="M13 9v5h6M13 4c2-2 6-2 8 0" />
   </svg>
 );
 export const IconSkill = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M7 3h10l4 4v10l-4 4H7l-4-4V7z" />
-    <path d="M9 9h6v6H9zM12 3v6M12 15v6M3 12h6M15 12h6" />
+    <path d="M9 3h6M10 3v3c-3 1-4 4-4 7 0 4 3 7 6 8 3-1 6-4 6-8 0-3-1-6-4-7V3" />
+    <path d="M10 7C7 7 6 9 6.5 11M14 7c3 0 4 2 3.5 4M8 13h8" />
   </svg>
 );
 export const IconLog = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <path d="M4 5h16M4 10h10M4 15h16M4 20h8" />
+    <path d="M6 4h11a2 2 0 0 1 0 4H6a2 2 0 0 1 0-4z" />
+    <path d="M6 8v10a2 2 0 0 0 2 2h11a2 2 0 0 1-2-2V8" />
+    <path d="M9 11h6M9 14h6M9 17h4" />
   </svg>
 );
 export const IconSystem = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" />
+    <path d="M3 9h13l5-2v3c-2 1-4 1.5-6 1.5L13 15H9l-1-3.5C6 11 4 10.5 3 9z" />
+    <path d="M9 15l-2 5h10l-2-5M5 4l2 2M9 2v3M13 4l-2 2" />
   </svg>
 );
 export const IconPlus = ({ size, ...p }: P) => (

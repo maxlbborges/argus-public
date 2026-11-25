@@ -17,7 +17,7 @@ export interface Task {
 export interface Project {
   id: string;
   name: string;
-  /** Short operation codename shown in the UI, e.g. "OP-KAGEMUSHA". */
+  /** Short codename shown in the UI, e.g. "ODYSSEIA". */
   codename: string;
   description: string;
   status: ProjectStatus;
@@ -35,17 +35,21 @@ export interface Project {
   updatedAt: string;
 }
 
-export type ThemeId = 'kokuseki' | 'spectre';
-export const THEMES: { id: ThemeId; name: string; jp: string; hint: string }[] = [
-  { id: 'kokuseki', name: 'Kokuseki', jp: '黒石', hint: 'Black, crimson and bone' },
-  { id: 'spectre', name: 'Spectre', jp: '亡霊', hint: 'Violet-blue HUD, signal yellow' },
+export type ThemeId = 'melas' | 'aegean';
+export const THEME_IDS: ThemeId[] = ['melas', 'aegean'];
+export const DEFAULT_THEME: ThemeId = 'melas';
+export const THEMES: { id: ThemeId; name: string; gr: string; hint: string }[] = [
+  { id: 'melas', name: 'Melas', gr: 'μέλας', hint: 'Black-figure pottery: terracotta, black and ochre' },
+  { id: 'aegean', name: 'Aegean', gr: 'Αἰγαῖον', hint: 'Deep sea blue with gold leaf' },
 ];
 
 export interface Config {
+  /** Your name, shown as the Archon at the centre of the Agora. */
   operator: string;
-  /** Fictional parent corporation shown in the rail and intro. */
-  corpName: string;
-  corpJp: string;
+  /** The realm this install belongs to, shown in the rail and intro ("A TERRA WORK"). */
+  realm: string;
+  /** The realm's name in Greek letters. */
+  realmGr: string;
   /** UI color scheme. */
   theme: ThemeId;
   /** Directories to scan (depth-limited) for git repos / code projects. "~" is expanded. */
@@ -85,7 +89,7 @@ export interface DbShape {
   activity: ActivityEvent[];
   manualAgents: ManualUnit[];
   manualSkills: ManualUnit[];
-  /** Paths of discovered repos the operator chose to hide. */
+  /** Paths of discovered repos the Archon chose to hide. */
   ignoredPaths: string[];
 }
 

@@ -130,10 +130,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Server re-indexes everything in one pass; then pull the fresh caches.
       const report = await api.sweep();
       await Promise.all([refreshDiscovered(), refreshUnits(), refreshGithub(), refreshState()]);
-      toast({ title: 'SWEEP COMPLETE', body: `${report.discovered} repos · ${report.agents} agents · ${report.skills} skills · ${report.ms}ms`, tone: 'ok' });
+      toast({ title: 'SURVEY COMPLETE', body: `${report.discovered} repos · ${report.agents} heroes · ${report.skills} relics · ${report.ms}ms`, tone: 'ok' });
       return report;
     } catch (err) {
-      toast({ title: 'SWEEP FAILED', body: (err as Error).message, tone: 'err' });
+      toast({ title: 'SURVEY FAILED', body: (err as Error).message, tone: 'err' });
       return undefined;
     } finally {
       setLoading({ units: false, discovered: false, github: false });
@@ -148,7 +148,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (success) toast({ title: success, tone: 'ok' });
         return r;
       } catch (err) {
-        toast({ title: 'COMMAND REJECTED', body: (err as Error).message, tone: 'err' });
+        toast({ title: 'THE FATES REFUSE', body: (err as Error).message, tone: 'err' });
         return undefined;
       }
     },

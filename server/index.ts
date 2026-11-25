@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import express, { type Request, type Response, type NextFunction } from 'express';
-import type { Config, ManualUnit, Priority, Project, ProjectStatus, StatePayload, SystemInfo, Task, TaskStatus } from '../shared/types.ts';
+import { THEME_IDS, type Config, type ManualUnit, type Priority, type Project, type ProjectStatus, type StatePayload, type SystemInfo, type Task, type TaskStatus } from '../shared/types.ts';
 import { DB_FILE, getDb, log, mutate } from './db.ts';
 import { discoverProjects, probePath } from './scan.ts';
 import { CLAUDE_DIR, scanUnits } from './claude.ts';
@@ -11,8 +11,9 @@ import { fetchGithub } from './github.ts';
 import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
 
 loadDotEnv();
-const PORT = Number(process.env.TENSHU_PORT ?? 7077);
-const HOST = process.env.TENSHU_HOST ?? '127.0.0.1'; // local only by default
+// ARGUS_* wins; the old TENSHU_* names still work so an existing .env keeps running.
+const PORT = Number(process.env.ARGUS_PORT ?? process.env.TENSHU_PORT ?? 7077);
+const HOST = process.env.ARGUS_HOST ?? process.env.TENSHU_HOST ?? '127.0.0.1'; // local only by default
 const STARTED = Date.now();
 
 const app = express();
@@ -37,13 +38,13 @@ const tags = (v: unknown) =>
 
 function findProject(id: string): Project {
   const p = getDb().projects.find((x) => x.id === id);
-  if (!p) throw new HttpError(404, 'Project not found');
+  if (!p) throw new HttpError(404, 'Labor not found');
   return p;
 }
 
 function codenameFor(name: string): string {
-  const word = name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean)[0] ?? 'UNIT';
-  return `OP-${word.toUpperCase().slice(0, 12)}`;
+  const word = name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean)[0] ?? 'ERGON';
+  return word.toUpperCase().slice(0, 14);
 }
 
 function systemInfo(): SystemInfo {
@@ -126,9 +127,9 @@ app.put(
         changed.push(k);
       };
       if (typeof b.operator === 'string') set('operator', text(b.operator, 40) || c.operator);
-      if (typeof b.corpName === 'string') set('corpName', text(b.corpName, 24).toUpperCase() || c.corpName);
-      if (typeof b.corpJp === 'string') set('corpJp', text(b.corpJp, 8));
-      if (b.theme === 'kokuseki' || b.theme === 'spectre') set('theme', b.theme);
+      if (typeof b.realm === 'string') set('realm', text(b.realm, 24).toUpperCase() || c.realm);
+      if (typeof b.realmGr === 'string') set('realmGr', text(b.realmGr, 16));
+      if (THEME_IDS.includes(b.theme as Config['theme'])) set('theme', b.theme);
       set('scanRoots', strList(b.scanRoots));
       if (typeof b.scanDepth === 'number' && Number.isFinite(b.scanDepth)) set('scanDepth', Math.max(1, Math.min(5, Math.round(b.scanDepth))));
       set('extraAgentPaths', strList(b.extraAgentPaths));
@@ -136,8 +137,8 @@ app.put(
       if (typeof b.githubUser === 'string') set('githubUser', text(b.githubUser, 60));
       if (typeof b.telemetry === 'boolean') set('telemetry', b.telemetry);
       if (typeof b.bootSequence === 'boolean') set('bootSequence', b.bootSequence);
-      if (changed.length === 1 && changed[0] === 'theme') log('system', `Color scheme → ${c.theme.toUpperCase()}`);
-      else if (changed.length) log('system', `Configuration updated: ${changed.join(', ')}`);
+      if (changed.length === 1 && changed[0] === 'theme') log('system', `Glaze changed → ${c.theme.toUpperCase()}`);
+      else if (changed.length) log('system', `Forge settings recast: ${changed.join(', ')}`);
     });
     // Only re-index when something that affects scanning changed (a theme switch shouldn't trigger a sweep).
     if (JSON.stringify(getDb().config) !== before && changed.some((k) => k !== 'theme' && k !== 'bootSequence')) {
@@ -187,7 +188,7 @@ app.post(
       github: gh.configured ? (gh.error ? `error: ${gh.error}` : `${gh.repos.length} repos`) : 'not configured',
       claudeDirFound: fs.existsSync(CLAUDE_DIR),
     };
-    mutate(() => log('scan', `Sweep: ${report.discovered} repos · ${report.agents} agents · ${report.skills} skills · ${report.ms}ms`));
+    mutate(() => log('scan', `Survey: ${report.discovered} repos · ${report.agents} agents · ${report.skills} skills · ${report.ms}ms`));
     res.json(report);
   }),
 );
@@ -219,7 +220,7 @@ app.post(
     };
     mutate((db) => {
       db.projects.push(project);
-      log('project', `Operation ${project.codename} registered — ${project.name}`, project.id);
+      log('project', `Labor ${project.codename} begun — ${project.name}`, project.id);
     });
     invalidate();
     res.status(201).json(project);
@@ -244,7 +245,7 @@ app.patch(
       if ('nextAction' in b) p.nextAction = text(b.nextAction, 300) || undefined;
       p.updatedAt = nowIso();
       if (before !== p.status) log('project', `${p.codename} status ${before.toUpperCase()} → ${p.status.toUpperCase()}`, p.id);
-      else log('project', `${p.codename} dossier updated`, p.id);
+      else log('project', `${p.codename} scroll amended`, p.id);
     });
     if ('path' in b) invalidate();
     res.json(p);
@@ -257,7 +258,7 @@ app.delete(
     const p = findProject(req.params.id as string);
     mutate((db) => {
       db.projects = db.projects.filter((x) => x.id !== p.id);
-      log('project', `${p.codename} decommissioned`);
+      log('project', `${p.codename} returned to the earth`);
     });
     res.status(204).end();
   }),
@@ -279,7 +280,7 @@ app.post(
     mutate(() => {
       p.tasks.push(task);
       p.updatedAt = nowIso();
-      log('task', `${p.codename} // new directive: ${task.title}`, p.id);
+      log('task', `${p.codename} · new trial: ${task.title}`, p.id);
     });
     res.status(201).json(task);
   }),
@@ -290,7 +291,7 @@ app.patch(
   wrap((req, res) => {
     const p = findProject(req.params.id as string);
     const t = p.tasks.find((x) => x.id === req.params.taskId);
-    if (!t) throw new HttpError(404, 'Task not found');
+    if (!t) throw new HttpError(404, 'Trial not found');
     const b = req.body ?? {};
     mutate(() => {
       if ('title' in b) t.title = text(b.title, 300) || t.title;
@@ -300,7 +301,7 @@ app.patch(
         if (next !== t.status) {
           t.status = next;
           t.doneAt = next === 'done' ? nowIso() : undefined;
-          log('task', `${p.codename} // ${next === 'done' ? 'completed' : next === 'doing' ? 'engaged' : 'requeued'}: ${t.title}`, p.id);
+          log('task', `${p.codename} · ${next === 'done' ? 'trial won' : next === 'doing' ? 'trial taken up' : 'trial set aside'}: ${t.title}`, p.id);
         }
       }
       p.updatedAt = nowIso();
@@ -411,7 +412,7 @@ app.post(
     const unit: ManualUnit = { id: uid('mu_'), name, description: text(req.body?.description, 400), origin: text(req.body?.origin, 40) || 'manual', createdAt: nowIso() };
     mutate((db) => {
       db[kind].push(unit);
-      log(kind === 'manualAgents' ? 'agent' : 'skill', `${kind === 'manualAgents' ? 'Agent' : 'Skill'} ${unit.name} registered (${unit.origin})`);
+      log(kind === 'manualAgents' ? 'agent' : 'skill', `${kind === 'manualAgents' ? 'Hero' : 'Relic'} ${unit.name} enrolled (${unit.origin})`);
     });
     res.status(201).json(unit);
   }),
@@ -459,7 +460,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(PORT, HOST, () => {
   const mode = process.env.NODE_ENV === 'production' ? `http://localhost:${PORT}` : 'API only (UI on http://localhost:5177)';
-  console.log(`\n  天守 TENSHU core online — ${mode}`);
+  console.log(`\n  👁  ARGUS is awake — ${mode}`);
   console.log(`  datastore: ${DB_FILE}`);
   console.log(`  claude dir: ${CLAUDE_DIR}${fs.existsSync(CLAUDE_DIR) ? '' : ' (not found)'}\n`);
 });

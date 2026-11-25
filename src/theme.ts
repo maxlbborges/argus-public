@@ -1,7 +1,7 @@
-import type { ThemeId } from '../shared/types.ts';
+import { DEFAULT_THEME, THEME_IDS, type ThemeId } from '../shared/types.ts';
 
-const KEY = 'tenshu.theme';
-const VALID: ThemeId[] = ['kokuseki', 'spectre'];
+const KEY = 'argus.theme';
+const VALID: ThemeId[] = THEME_IDS;
 
 /** Theme to paint before the API answers: ?theme= → last used in this browser → default. */
 export function currentTheme(): ThemeId {
@@ -13,7 +13,7 @@ export function currentTheme(): ThemeId {
   } catch {
     /* storage blocked */
   }
-  return 'kokuseki';
+  return DEFAULT_THEME;
 }
 
 export function applyTheme(t: ThemeId) {

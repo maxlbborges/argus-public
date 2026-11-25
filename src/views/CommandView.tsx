@@ -6,13 +6,13 @@ import { ago, cx, normPath, PRIO_WEIGHT, STATUS_ORDER } from '../lib.ts';
 import { api } from '../api.ts';
 import { IconGit } from '../components/Icons.tsx';
 
-function Stat({ label, jp, value, sub, meter, tone }: { label: string; jp: string; value: number | string; sub: string; meter: number; tone?: 'red' | 'cyan' | 'amber' | 'white' }) {
+function Stat({ label, gr, value, sub, meter, tone }: { label: string; gr: string; value: number | string; sub: string; meter: number; tone?: 'red' | 'cyan' | 'amber' | 'white' }) {
   return (
     <div className="stat panel cut">
       <div className="row">
         <span className="label">{label}</span>
         <span className="spacer grow" />
-        <span className="jp red stat-jp">{jp}</span>
+        <span className="gr red stat-gr">{gr}</span>
       </div>
       <div className="stat-value">{value}</div>
       <Meter value={meter} segments={20} tone={tone} />
@@ -67,7 +67,7 @@ export function CommandView() {
 
   const byStatus = STATUS_ORDER.map((s) => ({ s, n: projects.filter((p) => p.status === s).length }));
   const total = Math.max(projects.length, 1);
-  const hotUnits = [...agents.map((a) => ({ ...a, k: 'OP' })), ...skills.map((s) => ({ ...s, k: 'CW' }))]
+  const hotUnits = [...agents.map((a) => ({ ...a, k: 'HRO' })), ...skills.map((s) => ({ ...s, k: 'RLC' }))]
     .filter((u) => u.usage)
     .sort((a, b) => (b.usage!.count ?? 0) - (a.usage!.count ?? 0))
     .slice(0, 6);
@@ -76,39 +76,39 @@ export function CommandView() {
   return (
     <div className="view command rise">
       <div className="stats">
-        <Stat label="Active operations" jp="稼働中" value={stats.active.length} sub={`${projects.length} total on ledger`} meter={stats.active.length / total} />
+        <Stat label="Labors under way" gr="ἐν ἔργῳ" value={stats.active.length} sub={`${projects.length} in the archive`} meter={stats.active.length / total} />
         <Stat
-          label="Open directives"
-          jp="指令"
+          label="Open trials"
+          gr="πεῖραι"
           value={stats.open.length}
-          sub={`${stats.doing.length} engaged · ${stats.tasks.length - stats.open.length} closed`}
+          sub={`${stats.doing.length} taken up · ${stats.tasks.length - stats.open.length} won`}
           meter={stats.tasks.length ? 1 - stats.open.length / stats.tasks.length : 0}
           tone="white"
         />
         <Stat
-          label="Operatives"
-          jp="工作員"
+          label="Heroes"
+          gr="ἥρωες"
           value={agents.length}
-          sub={`${stats.usedAgents.length} with field record`}
+          sub={`${stats.usedAgents.length} with deeds on record`}
           meter={agents.length ? stats.usedAgents.length / agents.length : 0}
           tone="cyan"
         />
         <Stat
-          label="Cyberware"
-          jp="技能"
+          label="Relics"
+          gr="κειμήλια"
           value={skills.length}
-          sub={`${stats.usedSkills.length} invoked · ${discovered.length} repos sensed`}
+          sub={`${stats.usedSkills.length} wielded · ${discovered.length} repos seen`}
           meter={skills.length ? stats.usedSkills.length / skills.length : 0}
           tone="amber"
         />
       </div>
 
       <div className="cmd-main">
-        <Panel title="Network topology" jp="網構造" className="topo-panel" right={<span className="label">hover · click to open</span>}>
+        <Panel title="Map of the world" gr="οἰκουμένη" className="topo-panel" right={<span className="label">hover · click to open</span>}>
           <Topology />
         </Panel>
-        <Panel title="Priority directives" jp="優先指令" className="directives" right={<span className="label">{directives.length} shown</span>}>
-          {directives.length === 0 && <div className="empty">ALL DIRECTIVES CLEARED</div>}
+        <Panel title="Trials at hand" gr="πεῖραι" className="directives" right={<span className="label">{directives.length} shown</span>}>
+          {directives.length === 0 && <div className="empty">EVERY TRIAL IS WON. REST, ARCHON.</div>}
           <ul className="dir-list">
             {directives.map(({ t, p }) => (
               <li key={t.id} className={cx('dir', t.status)} onClick={() => openProject(p.id)}>
@@ -116,7 +116,7 @@ export function CommandView() {
                 <div className="grow">
                   <div className="dir-title">{t.title}</div>
                   <div className="mono dir-meta">
-                    <span className="red">{p.codename}</span> · {t.status === 'doing' ? 'ENGAGED' : 'PENDING'}
+                    <span className="red">{p.codename}</span> · {t.status === 'doing' ? 'TAKEN UP' : 'AHEAD'}
                   </div>
                 </div>
                 <Prio p={t.priority} />
@@ -127,7 +127,7 @@ export function CommandView() {
       </div>
 
       <div className="cmd-lower">
-        <Panel title="Signal feed" jp="通信">
+        <Panel title="Tidings" gr="ἀγγελίαι">
           <ul className="feed">
             {(state?.activity ?? []).slice(0, 9).map((a) => (
               <li key={a.id} className={cx('feed-item', a.kind)}>
@@ -138,8 +138,8 @@ export function CommandView() {
             ))}
           </ul>
         </Panel>
-        <Panel title="Field signals" jp="現場">
-          {signals.length === 0 && <div className="empty">NO GIT / SESSION SIGNALS — CONFIGURE SCAN ROOTS</div>}
+        <Panel title="Omens" gr="οἰωνοί">
+          {signals.length === 0 && <div className="empty">NO OMENS YET. SET SCAN ROOTS IN THE FORGE</div>}
           <ul className="feed">
             {signals.map((s, i) => (
               <li key={i} className="feed-item sig" onClick={() => s.pid && openProject(s.pid)} style={{ cursor: s.pid ? 'pointer' : 'default' }}>
@@ -148,12 +148,12 @@ export function CommandView() {
                 <span className="grow">
                   <span className="sig-title">{s.title}</span> <span className="dim">— {s.detail}</span>
                 </span>
-                {s.pid && <span className="chip solid">TRK</span>}
+                {s.pid && <span className="chip solid">CLAIMED</span>}
               </li>
             ))}
           </ul>
         </Panel>
-        <Panel title="Deployment" jp="配備">
+        <Panel title="The census" gr="ἀπογραφή">
           <div className="dist-bar">
             {byStatus.map(({ s, n }) => (n ? <span key={s} className={`st-${s}`} style={{ flex: n }} title={`${s}: ${n}`} /> : null))}
           </div>
@@ -165,8 +165,8 @@ export function CommandView() {
             ))}
           </div>
           <div className="hr" />
-          <div className="label" style={{ marginBottom: 8 }}>Most deployed units</div>
-          {hotUnits.length === 0 && <div className="empty">NO INVOCATION TELEMETRY YET</div>}
+          <div className="label" style={{ marginBottom: 8 }}>Most summoned</div>
+          {hotUnits.length === 0 && <div className="empty">THE ORACLE HAS HEARD NOTHING YET</div>}
           {hotUnits.map((u) => (
             <div key={u.id} className="use-row">
               <span className="mono faint">{u.k}</span>

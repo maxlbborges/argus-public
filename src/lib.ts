@@ -1,7 +1,8 @@
 import type { Priority, Project, ProjectStatus } from '../shared/types.ts';
 
 export const STATUS_ORDER: ProjectStatus[] = ['active', 'queued', 'paused', 'done'];
-export const STATUS_JP: Record<ProjectStatus, string> = { active: '稼働', queued: '待機', paused: '保留', done: '完了' };
+/** Greek gloss shown next to each status: under way · awaiting · at rest · it is finished. */
+export const STATUS_GR: Record<ProjectStatus, string> = { active: 'ἐν ἔργῳ', queued: 'μέλλει', paused: 'ἀνάπαυσις', done: 'τετέλεσται' };
 export const PRIO_WEIGHT: Record<Priority, number> = { p0: 0, p1: 1, p2: 2, p3: 3 };
 export const PRIO_LABEL: Record<Priority, string> = { p0: 'CRITICAL', p1: 'HIGH', p2: 'NORMAL', p3: 'LOW' };
 
@@ -30,7 +31,7 @@ export function stamp(iso?: string): string {
   return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** FNV-1a → stable small hash for sigils and IDs. */
+/** FNV-1a → stable small hash for seals and IDs. */
 export function hash(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -64,3 +65,15 @@ export function fuzzy(query: string, target: string): number {
 }
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+/** Ancient Greek dating: Olympiad number and year within it (Ol. 1, year 1 = 776 BC). */
+export function olympiad(d: Date): { ol: number; year: number } {
+  const since = d.getFullYear() + 775; // 776 BC is index 0; there is no year zero
+  return { ol: Math.floor(since / 4) + 1, year: (since % 4) + 1 };
+}
+
+/** e.g. "OL. 701·2" for 2026. */
+export const olympiadLabel = (d: Date) => {
+  const { ol, year } = olympiad(d);
+  return `OL. ${ol}·${year}`;
+};

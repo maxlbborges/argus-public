@@ -133,8 +133,8 @@ export function Topology() {
         <ellipse cx={CX} cy={CY} rx={R1.x} ry={R1.y} className="ring" />
         <ellipse cx={CX} cy={CY} rx={R2.x * 0.93} ry={R2.y * 0.93} className="ring faint-ring" />
         <ellipse cx={CX} cy={CY} rx={R2.x} ry={R2.y} className="ring ticks" />
-        <text x={CX + R1.x + 8} y={CY - 6} className="ring-label">作戦環 · OPS RING</text>
-        <text x={CX - R2.x} y={CY - R2.y + 4} className="ring-label">ROSTER RING · 名簿</text>
+        <text x={CX + R1.x + 8} y={CY - 6} className="ring-label">ἆθλοι · LABORS</text>
+        <text x={CX - R2.x} y={CY - R2.y + 4} className="ring-label">HEROES · RELICS · ἥρωες</text>
         <line x1={CX - R2.x - 20} y1={CY} x2={CX + R2.x + 20} y2={CY} className="axis" />
         <line x1={CX} y1={CY - R2.y - 16} x2={CX} y2={CY + R2.y + 16} className="axis" />
 
@@ -234,8 +234,8 @@ export function Topology() {
           <g className="core-spin rev">
             <circle r="58" className="core-ring b" />
           </g>
-          {/* pointy-top hexagon, r=48 → 83px wide; every label below stays inside it */}
-          <path d="M0,-48 41.6,-24 41.6,24 0,48 -41.6,24 -41.6,-24Z" className="core-hex" filter="url(#glow)" />
+          {/* the omphalos stone: r=48 → 96px wide; every label below stays inside it */}
+          <circle r="48" className="core-hex" filter="url(#glow)" />
           <text
             y="-3"
             textAnchor="middle"
@@ -246,10 +246,10 @@ export function Topology() {
           </text>
           <line x1="-22" x2="22" y1="7" y2="7" className="core-rule" />
           <text y="20" textAnchor="middle" className="core-sub">
-            CORE
+            OMPHALOS
           </text>
-          <text y="33" textAnchor="middle" className="core-jp">
-            中枢
+          <text y="33" textAnchor="middle" className="core-gr">
+            ὀμφαλός
           </text>
         </g>
       </svg>
@@ -264,20 +264,20 @@ export function Topology() {
               <div className="label red">{hovered.p.codename}</div>
               <div className="tip-name">{hovered.p.name}</div>
               <div className="mono dim tip-meta">
-                {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} directives
+                {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} trials
               </div>
-              {hovered.p.nextAction && <div className="tip-next">▸ {hovered.p.nextAction}</div>}
+              {hovered.p.nextAction && <div className="tip-next">❧ {hovered.p.nextAction}</div>}
             </>
           ) : (
             <>
               <div className="label red">
-                {hovered.u.kind === 'agent' ? 'OPERATIVE' : 'CYBERWARE'} · {hovered.u.scope}
+                {hovered.u.kind === 'agent' ? 'HERO' : 'RELIC'} · {hovered.u.scope}
                 {hovered.u.owner ? `:${hovered.u.owner}` : ''}
               </div>
               <div className="tip-name">{hovered.u.name}</div>
               {hovered.u.description && <div className="tip-desc clamp-2">{hovered.u.description}</div>}
               <div className="mono dim tip-meta">
-                {hovered.u.usage ? `${hovered.u.usage.count} invocations · last ${ago(hovered.u.usage.last)} ago` : 'no recorded invocations'}
+                {hovered.u.usage ? `${hovered.u.usage.count} summonings · last ${ago(hovered.u.usage.last)} ago` : 'never summoned'}
               </div>
             </>
           )}
@@ -285,10 +285,10 @@ export function Topology() {
       )}
 
       <div className="topo-legend mono">
-        <span><i className="lg-diamond" /> operation</span>
-        <span><i className="lg-tri" /> operative</span>
-        <span><i className="lg-sq" /> cyberware</span>
-        <span><i className="lg-hot" /> used ≤7d</span>
+        <span><i className="lg-diamond" /> labor</span>
+        <span><i className="lg-tri" /> hero</span>
+        <span><i className="lg-sq" /> relic</span>
+        <span><i className="lg-hot" /> summoned ≤7d</span>
         {graph.hidden > 0 && <span className="faint">+{graph.hidden} not shown</span>}
       </div>
     </div>

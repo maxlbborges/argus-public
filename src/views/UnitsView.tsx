@@ -9,13 +9,13 @@ import { IconPlus, IconRefresh, IconSearch, IconTrash } from '../components/Icon
 type Kind = 'agents' | 'skills';
 type AnyUnit = (AgentUnit | SkillUnit) & { tools?: string[]; model?: string; files?: number };
 const SCOPES: (UnitScope | 'all')[] = ['all', 'user', 'project', 'plugin', 'extra', 'manual'];
-const SCOPE_JP: Record<string, string> = { all: '全', user: '個人', project: '案件', plugin: '拡張', extra: '外部', manual: '手動' };
+const SCOPE_GR: Record<string, string> = { all: 'πάντες', user: 'ἴδιοι', project: 'ἔργου', plugin: 'ξένοι', extra: 'βάρβαροι', manual: 'χειρί' };
 const WEEK = 7 * 24 * 3600 * 1000;
 
 function readiness(u: AnyUnit): { label: string; cls: string } {
-  if (u.usage?.last && Date.now() - new Date(u.usage.last).getTime() < WEEK) return { label: 'DEPLOYED', cls: 'deployed' };
-  if (u.usage) return { label: 'FIELD-TESTED', cls: 'tested' };
-  return { label: 'STANDBY', cls: 'standby' };
+  if (u.usage?.last && Date.now() - new Date(u.usage.last).getTime() < WEEK) return { label: 'SUMMONED', cls: 'deployed' };
+  if (u.usage) return { label: 'PROVEN', cls: 'tested' };
+  return { label: 'AT REST', cls: 'standby' };
 }
 
 function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
@@ -27,7 +27,7 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
         <Sigil seed={u.id} size={44} kind={kind === 'agents' ? 'agent' : 'skill'} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="label">
-            {kind === 'agents' ? 'OPR' : 'CWR'}-{hexId(u.id)} · <span className={cx('ready', r.cls)}>{r.label}</span>
+            {kind === 'agents' ? 'HRO' : 'RLC'}-{hexId(u.id)} · <span className={cx('ready', r.cls)}>{r.label}</span>
           </div>
           <h4 className="ucard-name ellipsis" title={u.name}>
             {u.name}
@@ -41,7 +41,7 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
           </div>
         </div>
       </div>
-      <p className="ucard-desc">{u.description || <span className="faint">No description in manifest.</span>}</p>
+      <p className="ucard-desc">{u.description || <span className="faint">No tale told of this one.</span>}</p>
       {u.tools && u.tools.length > 0 && (
         <div className="row wrap ucard-tools">
           {u.tools.slice(0, 8).map((t) => (
@@ -56,7 +56,7 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
         <span className="ucount">
           <b>{u.usage?.count ?? 0}</b> runs
         </span>
-        <span className="dim">{u.usage?.last ? `last ${ago(u.usage.last)} ago` : 'never invoked'}</span>
+        <span className="dim">{u.usage?.last ? `last ${ago(u.usage.last)} ago` : 'never summoned'}</span>
         <span className="grow" />
         {typeof u.files === 'number' && u.files > 0 && <span className="faint">{u.files} files</span>}
         {u.file && (
@@ -90,7 +90,7 @@ function AddUnit({ kind, onDone }: { kind: Kind; onDone: () => void }) {
   const [f, setF] = useState({ name: '', description: '', origin: 'Cowork' });
   const submit = async () => {
     if (!f.name.trim()) return;
-    await act(() => api.addUnit(kind, f), `${kind === 'agents' ? 'OPERATIVE' : 'MODULE'} REGISTERED`);
+    await act(() => api.addUnit(kind, f), `${kind === 'agents' ? 'HERO' : 'RELIC'} ENROLLED`);
     await refreshUnits();
     onDone();
   };
@@ -106,7 +106,7 @@ function AddUnit({ kind, onDone }: { kind: Kind; onDone: () => void }) {
       <input className="input grow" placeholder="what it does" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <input className="input" style={{ width: 140 }} placeholder="origin (Cowork, Cursor…)" value={f.origin} onChange={(e) => setF({ ...f, origin: e.target.value })} />
       <button className="btn primary" type="submit">
-        Register
+        Enroll
       </button>
       <button className="btn ghost" type="button" onClick={onDone}>
         Cancel
@@ -143,23 +143,23 @@ export function UnitsView({ kind }: { kind: Kind }) {
     <div className="view units rise">
       <div className="unit-summary">
         <div className="us-cell cut">
-          <span className="label">On roster</span>
+          <span className="label">On the roll</span>
           <b>{list.length}</b>
         </div>
         <div className="us-cell cut">
-          <span className="label">Deployed ≤ 7d</span>
+          <span className="label">Summoned ≤ 7d</span>
           <b className="red">{deployed}</b>
         </div>
         <div className="us-cell cut">
-          <span className="label">Recorded runs</span>
+          <span className="label">Deeds on record</span>
           <b>{runs}</b>
         </div>
         <div className="us-cell cut wide">
-          <span className="label">Telemetry</span>
+          <span className="label">The oracle's ear</span>
           <span className="mono dim">
             {tele?.enabled
-              ? `${tele.scannedFiles} Claude Code transcripts parsed · ${ago(tele.generatedAt)} ago`
-              : 'disabled in SYSTEM'}
+              ? `${tele.scannedFiles} Claude Code transcripts heard · ${ago(tele.generatedAt)} ago`
+              : 'stopped in the Forge'}
           </span>
         </div>
       </div>
@@ -171,7 +171,7 @@ export function UnitsView({ kind }: { kind: Kind }) {
             if (s !== 'all' && n === 0) return null;
             return (
               <button key={s} className={cx('seg-btn', scope === s && 'on')} onClick={() => setScope(s)}>
-                {s} <span className="jp">{SCOPE_JP[s]}</span>
+                {s} <span className="gr">{SCOPE_GR[s]}</span>
                 <span className="mono">{n}</span>
               </button>
             );
@@ -179,7 +179,7 @@ export function UnitsView({ kind }: { kind: Kind }) {
         </div>
         <div className="search">
           <IconSearch size={14} />
-          <input className="input" placeholder={`filter ${kind}…`} value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" placeholder={`filter ${kind === 'agents' ? 'heroes' : 'relics'}…`} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <select className="select" style={{ width: 150 }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
           <option value="usage">SORT: USAGE</option>
@@ -187,7 +187,7 @@ export function UnitsView({ kind }: { kind: Kind }) {
           <option value="recent">SORT: MODIFIED</option>
         </select>
         <span className="grow" />
-        <button className={cx('icon-btn', store.loading.units && 'spinning')} onClick={() => void store.refreshUnits(true)} title="Rescan roster">
+        <button className={cx('icon-btn', store.loading.units && 'spinning')} onClick={() => void store.refreshUnits(true)} title="Call the roll again">
           <IconRefresh size={15} />
         </button>
         <button className="btn" onClick={() => setAdding(true)}>
@@ -198,7 +198,7 @@ export function UnitsView({ kind }: { kind: Kind }) {
       {adding && <AddUnit kind={kind} onDone={() => setAdding(false)} />}
 
       {visible.length === 0 ? (
-        <Panel title={kind === 'agents' ? 'No operatives found' : 'No modules found'} jp="未検出">
+        <Panel title={kind === 'agents' ? 'No heroes answered' : 'No relics found'} gr="οὐδείς">
           <div className="empty" style={{ textAlign: 'left', lineHeight: 1.8 }}>
             {kind === 'agents' ? (
               <>
