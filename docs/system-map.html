@@ -1,0 +1,350 @@
+<title>ARGUS System Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: one reading column; the system diagram breaks out wider. Same black-figure identity as the app, with a marble light variant. */
+:root {
+  --bg: #f4efe6;        /* marble */
+  --panel: #ebe3d5;
+  --ink: #2a1d14;
+  --ink-2: #5b4a3b;
+  --ink-dim: #8a7867;
+  --rule: #d4c6b1;
+  --acc: #b4531f;       /* terracotta */
+  --hl: #8f6a1c;        /* ochre, darkened for marble */
+  --ok: #5d7a3a;        /* olive */
+  --f-display: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --f-body: 'EB Garamond', Garamond, Georgia, serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --meander: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><path d='M0 9.3H10M1.2 9.3V0.7H8.3V7H3.8V3.6H6' fill='none' stroke='black' stroke-width='1.3'/></svg>");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0806; --panel: #15100c; --ink: #efe4d2; --ink-2: #c7b9a3; --ink-dim: #8f8270;
+    --rule: #3a2e24; --acc: #e0844a; --hl: #e2bd7a; --ok: #9cb377; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0806; --panel: #15100c; --ink: #efe4d2; --ink-2: #c7b9a3; --ink-dim: #8f8270;
+  --rule: #3a2e24; --acc: #e0844a; --hl: #e2bd7a; --ok: #9cb377; color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 18px/1.55 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 56px; }
+.col { max-width: 680px; }
+
+.meander { height: 9px; background: var(--acc); -webkit-mask: var(--meander) left center / auto 100% repeat-x; mask: var(--meander) left center / auto 100% repeat-x; opacity: .8; }
+
+header { padding-top: 48px; display: grid; gap: 14px; }
+.eyebrow, h2, h3, th, .tag, figcaption b { font-family: var(--f-display); letter-spacing: .14em; text-transform: uppercase; }
+.eyebrow { font-size: 12px; color: var(--ink-dim); }
+h1 { margin: 0; font: 700 clamp(40px, 8vw, 68px)/1 var(--f-display); letter-spacing: .3em; text-wrap: balance; }
+h1 .gr { display: block; font: italic 500 .38em/1.4 var(--f-body); letter-spacing: .04em; color: var(--hl); margin-top: 8px; }
+.lede { margin: 0; font-size: 21px; color: var(--ink-2); max-width: 640px; }
+
+section { display: grid; gap: 18px; }
+h2 { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: baseline; gap: 12px; }
+h2 .gr { font: italic 500 18px var(--f-body); letter-spacing: .02em; text-transform: none; color: var(--hl); }
+h2::after { content: ''; flex: 1; height: 1px; background: var(--rule); align-self: center; }
+p { margin: 0; }
+.gr { font-family: var(--f-body); font-style: italic; }
+code, .mono { font: 14px var(--f-mono); }
+code { background: var(--panel); padding: 1px 5px; border-radius: 3px; }
+
+/* diagram */
+figure { margin: 0; display: grid; gap: 12px; }
+.diagram { overflow-x: auto; border-block: 1px solid var(--rule); padding-block: 18px; }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--ink); }
+figcaption { font-size: 16px; color: var(--ink-2); max-width: 680px; }
+figcaption b { font-size: 11px; color: var(--ink-dim); margin-right: 6px; }
+svg .box { fill: var(--panel); stroke: var(--rule); }
+svg .frame { fill: none; stroke: currentColor; stroke-opacity: .35; }
+svg .yours { fill: var(--panel); stroke: var(--acc); stroke-width: 1.6; }
+svg .t { fill: currentColor; font: 600 14px var(--f-body); }
+svg .s { fill: var(--ink-dim); font: 11px var(--f-mono); }
+svg .h { fill: currentColor; font: 700 12px var(--f-display); letter-spacing: .12em; }
+svg .lbl { fill: var(--ink-2); font: italic 13px var(--f-body); }
+svg .ln { stroke: currentColor; stroke-opacity: .55; stroke-width: 1.2; fill: none; }
+svg .ln.acc { stroke: var(--acc); stroke-opacity: 1; }
+svg .accfill { fill: var(--acc); }
+svg .ink { fill: currentColor; }
+
+/* views */
+.views { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+.view { background: var(--bg); padding: 18px 20px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.view h3 { margin: 0; font-size: 15px; display: flex; gap: 10px; align-items: baseline; }
+.view h3 .gr { font-size: 17px; letter-spacing: .02em; text-transform: none; color: var(--hl); }
+.view p { font-size: 16.5px; color: var(--ink-2); }
+.view .was { font: 12px var(--f-mono); color: var(--ink-dim); }
+
+/* tables */
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 17px; }
+th { text-align: left; font-size: 11px; font-weight: 700; color: var(--ink-dim); padding: 0 14px 8px 0; border-bottom: 1px solid var(--rule); }
+td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+
+/* steps */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: baseline; }
+.steps li::before { content: counter(s, upper-roman); font: 700 14px var(--f-display); color: var(--acc); text-align: right; }
+
+.cycle { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-family: var(--f-display); font-size: 13px; letter-spacing: .1em; }
+.tag { font-size: 12px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 12px; }
+.tag.on { border-color: var(--acc); color: var(--acc); }
+.tag.won { border-color: var(--ok); color: var(--ok); }
+.arrow { color: var(--ink-dim); }
+
+pre { margin: 0; background: var(--panel); padding: 14px 16px; border-radius: 4px; overflow-x: auto; font: 14px/1.6 var(--f-mono); }
+footer { color: var(--ink-dim); font-size: 15px; }
+
+@media (max-width: 560px) {
+  body { font-size: 17px; }
+  td:first-child { white-space: normal; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="meander" aria-hidden="true"></div>
+    <div class="eyebrow">A Terra work · how it all fits</div>
+    <h1>ARGUS<span class="gr">Ἄργος Πανόπτης, the all-seeing</span></h1>
+    <p class="lede">A local dashboard that watches your projects, your Claude agents and skills, and your Claude Code sessions, so you can see what you're on and what comes next. Everything runs on your own machine.</p>
+  </header>
+
+  <section>
+    <h2>How the pieces talk <span class="gr">οἰκουμένη</span></h2>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 900 400" role="img" aria-label="Five sources on your machine feed the ARGUS server, which caches each one and serves a browser UI. Only data/db.json is written to.">
+          <defs>
+            <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0L8 4L0 8Z" class="ink"/>
+            </marker>
+            <marker id="aha" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0L8 4L0 8Z" class="accfill"/>
+            </marker>
+          </defs>
+
+          <text x="10" y="18" class="h">What Argus reads</text>
+          <text x="320" y="18" class="h">The server · :7077</text>
+          <text x="690" y="18" class="h">Your browser · :5177</text>
+
+          <!-- sources: rows centred at y = 60, 130, 200, 270, 340 -->
+          <rect x="10" y="34" width="200" height="52" rx="3" class="box"/>
+          <text x="22" y="56" class="t">Your code folders</text>
+          <text x="22" y="74" class="s">scan roots, git</text>
+
+          <rect x="10" y="104" width="200" height="52" rx="3" class="box"/>
+          <text x="22" y="126" class="t">~/.claude agents &amp; skills</text>
+          <text x="22" y="144" class="s">+ plugins, .claude/ in repos</text>
+
+          <rect x="10" y="174" width="200" height="52" rx="3" class="box"/>
+          <text x="22" y="196" class="t">Claude Code transcripts</text>
+          <text x="22" y="214" class="s">~/.claude/projects/*.jsonl</text>
+
+          <rect x="10" y="244" width="200" height="52" rx="3" class="box"/>
+          <text x="22" y="266" class="t">GitHub</text>
+          <text x="22" y="284" class="s">api.github.com</text>
+
+          <rect x="10" y="314" width="200" height="52" rx="3" class="yours"/>
+          <text x="22" y="336" class="t">data/db.json</text>
+          <text x="22" y="354" class="s">your labors, trials, settings</text>
+
+          <!-- server -->
+          <rect x="320" y="30" width="250" height="340" rx="3" class="frame"/>
+          <text x="336" y="56" class="t">scan.ts</text><text x="556" y="56" class="s" text-anchor="end">cache 60s</text>
+          <text x="336" y="74" class="s">finds repos, stack, branch</text>
+          <text x="336" y="126" class="t">claude.ts</text><text x="556" y="126" class="s" text-anchor="end">cache 30s</text>
+          <text x="336" y="144" class="s">lists heroes + relics</text>
+          <text x="336" y="196" class="t">telemetry.ts</text><text x="556" y="196" class="s" text-anchor="end">cache 5 min</text>
+          <text x="336" y="214" class="s">counts summonings, sessions</text>
+          <text x="336" y="266" class="t">github.ts</text><text x="556" y="266" class="s" text-anchor="end">cache 5 min</text>
+          <text x="336" y="284" class="s">your repos (token optional)</text>
+          <text x="336" y="336" class="t">db.ts</text><text x="556" y="336" class="s" text-anchor="end">no cache</text>
+          <text x="336" y="354" class="s">every edit saved instantly</text>
+          <line x1="332" y1="96" x2="558" y2="96" class="ln" stroke-dasharray="2 4"/>
+          <line x1="332" y1="166" x2="558" y2="166" class="ln" stroke-dasharray="2 4"/>
+          <line x1="332" y1="236" x2="558" y2="236" class="ln" stroke-dasharray="2 4"/>
+          <line x1="332" y1="306" x2="558" y2="306" class="ln" stroke-dasharray="2 4"/>
+
+          <!-- source → server -->
+          <line x1="212" y1="60" x2="316" y2="60" class="ln" marker-end="url(#ah)"/>
+          <text x="264" y="52" class="lbl" text-anchor="middle">walks folders</text>
+          <line x1="212" y1="130" x2="316" y2="130" class="ln" marker-end="url(#ah)"/>
+          <text x="264" y="122" class="lbl" text-anchor="middle">reads .md</text>
+          <line x1="212" y1="200" x2="316" y2="200" class="ln" marker-end="url(#ah)"/>
+          <text x="264" y="192" class="lbl" text-anchor="middle">reads ≤400 MB</text>
+          <line x1="212" y1="270" x2="316" y2="270" class="ln" marker-end="url(#ah)"/>
+          <text x="264" y="262" class="lbl" text-anchor="middle">fetches</text>
+          <line x1="214" y1="340" x2="316" y2="340" class="ln acc" marker-start="url(#aha)" marker-end="url(#aha)"/>
+          <text x="264" y="332" class="lbl" text-anchor="middle">reads + writes</text>
+
+          <!-- UI -->
+          <rect x="690" y="30" width="200" height="340" rx="3" class="frame"/>
+          <text x="706" y="62" class="t">Agora</text>
+          <text x="706" y="92" class="t">Labors</text>
+          <text x="706" y="122" class="t">Heroes</text>
+          <text x="706" y="152" class="t">Relics</text>
+          <text x="706" y="182" class="t">Chronicle</text>
+          <text x="706" y="212" class="t">Forge</text>
+          <text x="706" y="250" class="s">Ctrl/⌘ K: the oracle</text>
+          <text x="706" y="268" class="s">(search + jump)</text>
+
+          <!-- server ↔ UI -->
+          <line x1="572" y1="110" x2="686" y2="110" class="ln" marker-end="url(#ah)"/>
+          <text x="629" y="102" class="lbl" text-anchor="middle">state, every 20s</text>
+          <line x1="572" y1="185" x2="686" y2="185" class="ln" marker-end="url(#ah)"/>
+          <text x="629" y="177" class="lbl" text-anchor="middle">heroes, repos, omens</text>
+          <line x1="686" y1="300" x2="572" y2="300" class="ln acc" marker-end="url(#aha)"/>
+          <text x="629" y="292" class="lbl" text-anchor="middle">your edits</text>
+        </svg>
+      </div>
+      <figcaption><b>Read this way</b>Argus only ever <em>reads</em> your folders, Claude files and GitHub. The one thing it writes is <code>data/db.json</code> (in terracotta). Each source is cached for a while, which is why a new agent or commit can take up to a few minutes to show unless you run a Survey.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>The six views <span class="gr">ἀγορά → χαλκεῖον</span></h2>
+    <div class="views">
+      <article class="view">
+        <h3>Agora <span class="gr">ἀγορά</span></h3>
+        <p>The overview. Tallies, the map of the world with you at the centre and each labor's own heroes around it, the trials to do next, <b>Companies</b> (who works on which labor, and when they were last summoned), and the latest tidings and omens. Shared heroes and relics stay hidden until you press <i>Show shared</i>.</p>
+        <span class="was">was: Command</span>
+      </article>
+      <article class="view">
+        <h3>Labors <span class="gr">ἆθλοι</span></h3>
+        <p>Your projects as cards. Click one to open its scroll and edit anything. Below: repos found on disk that you haven't claimed yet, and your GitHub repos.</p>
+        <span class="was">was: Operations</span>
+      </article>
+      <article class="view">
+        <h3>Heroes <span class="gr">ἥρωες</span></h3>
+        <p>Every Claude agent Argus found, with its tools, model and how often you've used it.</p>
+        <span class="was">was: Operatives</span>
+      </article>
+      <article class="view">
+        <h3>Relics <span class="gr">κειμήλια</span></h3>
+        <p>Every Claude skill, same layout. Cloud-only skills (claude.ai, Cowork) can be added by hand.</p>
+        <span class="was">was: Cyberware</span>
+      </article>
+      <article class="view">
+        <h3>Chronicle <span class="gr">χρονικά</span></h3>
+        <p>A dated log of everything that changed: labors begun, trials won, surveys, settings.</p>
+        <span class="was">was: Ops Log</span>
+      </article>
+      <article class="view">
+        <h3>Forge <span class="gr">χαλκεῖον</span></h3>
+        <p>Settings: which folders to scan, extra agent and skill folders, GitHub user, the color scheme and the intro.</p>
+        <span class="was">was: System</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="col">
+    <h2>The words <span class="gr">λέξεις</span></h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Argus says</th><th>It means</th></tr></thead>
+        <tbody>
+          <tr><td>Labor</td><td>A project</td></tr>
+          <tr><td>Trial</td><td>A task inside a project</td></tr>
+          <tr><td>Hero</td><td>A Claude agent</td></tr>
+          <tr><td>Company</td><td>The heroes that belong to one labor: the agents in its <code>.claude/agents/</code> folder</td></tr>
+          <tr><td>Relic</td><td>A Claude skill</td></tr>
+          <tr><td>Archon</td><td>You. Your name sits at the centre of the map</td></tr>
+          <tr><td>Claim</td><td>Start tracking a repo Argus found</td></tr>
+          <tr><td>Omen</td><td>A recent git commit or Claude session in a folder</td></tr>
+          <tr><td>Survey</td><td>Rescan everything now, ignoring the caches</td></tr>
+          <tr><td>Summoned</td><td>Used in the last 7 days</td></tr>
+          <tr><td>Glaze</td><td>Color scheme: Melas (black-figure), Aegean (sea blue) or Gaia (moss and bark)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="col">
+    <h2>Giving a labor a company <span class="gr">ἑταιρεία</span></h2>
+    <p>A hero joins a labor when its agent file sits inside that project: <code>&lt;project&gt;/.claude/agents/&lt;name&gt;.md</code>. Argus matches it to the labor by the labor's name or its folder name, so the labor needs a local path. Example App's company, for example:</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Hero</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td>Themis</td><td>Tests. Runs every suite, writes missing tests, proves a fix with a failing test first.</td></tr>
+          <tr><td>Hephaestus</td><td>The smith. Builds features and fixes in the web app, domain logic and migrations.</td></tr>
+          <tr><td>Atlas</td><td>SRE. CI, local and hosted Supabase, Vercel, email, DNS, secrets, backups. Asks before touching anything hosted.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><b>Seeing what's at work.</b> Every 4 seconds Argus reads Claude Code's own files in <code>~/.claude/projects/</code> and lights up whatever is in use, in a gold glow:</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>What</th><th>Counts as live when</th><th>Where it shows</th></tr></thead>
+        <tbody>
+          <tr><td>Labor</td><td>A Claude session wrote to its transcript in the last 3 minutes while working inside the labor's folder</td><td>Card, Companies and a pulsing ring on the map, with the session's current step</td></tr>
+          <tr><td>Hero</td><td>Its subagent is running (status file not finished, transcript written in the last 10 minutes). Afterwards it shows as <i>returned</i> for 30 minutes</td><td>Companies (step + timer), Heroes view, map, rail badge</td></tr>
+          <tr><td>Relic</td><td>A skill or /slash command was used in the last 10 minutes</td><td>Relics view (IN USE), map, rail badge</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A shared hero or relic that's at work always appears on the map, even while shared ones are hidden. Sessions and runs that belong to no labor or hero are listed under <i>Also at work</i>. When a hero finishes, its run count updates straight away.</p>
+    <p>A hero is recognised by the agent type it was launched with (<code>themis</code>). A run launched as a generic agent still counts for a hero if its task description names it (&ldquo;Themis runs the test suite&rdquo;).</p>
+  </section>
+
+  <section class="col">
+    <h2>A labor's life <span class="gr">βίος</span></h2>
+    <p>A labor is <b>active</b> <i>(ἐν ἔργῳ)</i>, <b>queued</b> <i>(μέλλει)</i>, <b>paused</b> <i>(ἀνάπαυσις)</i> or <b>done</b> <i>(τετέλεσται)</i>; you set it in its scroll. Its progress bar is simply trials won out of trials set. Each trial cycles when you click its box:</p>
+    <div class="cycle" aria-label="Trial states: ahead, then taken up, then won, then back to ahead">
+      <span class="tag">Ahead</span><span class="arrow">→</span>
+      <span class="tag on">Taken up</span><span class="arrow">→</span>
+      <span class="tag won">Won</span><span class="arrow">→ back to Ahead</span>
+    </div>
+    <p>The Agora's <i>Trials at hand</i> list puts taken-up trials first, then by how active the labor is, then by priority (P0 is most urgent).</p>
+  </section>
+
+  <section class="col">
+    <h2>What happens when you click <span class="gr">ἔργα</span></h2>
+    <ol class="steps">
+      <li><span>You change something in the browser (win a trial, claim a repo, rename a labor).</span></li>
+      <li><span>The browser sends it to the server, which saves <code>data/db.json</code> straight away and adds a line to the Chronicle.</span></li>
+      <li><span>The browser reloads the state, so every view shows the change. It also re-checks on its own every 20 seconds.</span></li>
+    </ol>
+  </section>
+
+  <section class="col">
+    <h2>Where things live <span class="gr">οἶκος</span></h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>File</th><th>What it holds</th></tr></thead>
+        <tbody>
+          <tr><td><code>data/db.json</code></td><td>Your data. Plain JSON, not in git. Back it up to move it between your machines.</td></tr>
+          <tr><td><code>data/seed.json</code></td><td>The starting projects, copied into db.json on the very first run only.</td></tr>
+          <tr><td><code>.env</code></td><td>Optional <code>GITHUB_TOKEN</code> for private repos, and <code>ARGUS_PORT</code>.</td></tr>
+          <tr><td><code>server/</code></td><td>The API: one file per source, as in the diagram.</td></tr>
+          <tr><td><code>src/</code></td><td>The UI: views, components and the three stylesheets.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="col">
+    <h2>Waking him <span class="gr">ἐγείρειν</span></h2>
+    <pre>./start.command     # macOS, double-click works too
+start.bat           # Windows
+npm run dev         # same thing by hand: API :7077 + UI :5177</pre>
+    <p>The API listens on <code>127.0.0.1</code> only, so other machines can't reach it. The only call that leaves your computer is the request to GitHub for your repo list.</p>
+  </section>
+
+  <footer>
+    <div class="meander" aria-hidden="true"></div>
+    <p style="margin-top:14px">ARGUS v0.2 · branch <span class="mono">greek-overhaul</span> · Ol. 701·2</p>
+  </footer>
+</div>
