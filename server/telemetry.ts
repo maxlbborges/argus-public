@@ -23,7 +23,7 @@ function bump(map: Record<string, UsageStat>, key: string, at: string) {
  * Read-only; nothing leaves the machine.
  */
 export async function readTelemetry(enabled: boolean): Promise<Telemetry> {
-  const result: Telemetry = { enabled, scannedFiles: 0, agents: {}, skills: {}, sessions: [], generatedAt: new Date().toISOString() };
+  const result: Telemetry = { enabled, scannedFiles: 0, agents: {}, skills: {}, agentRuns: [], sessions: [], generatedAt: new Date().toISOString() };
   if (!enabled) return result;
 
   const projectsDir = path.join(CLAUDE_DIR, 'projects');
@@ -71,7 +71,10 @@ export async function readTelemetry(enabled: boolean): Promise<Telemetry> {
             if (Array.isArray(content)) {
               for (const c of content) {
                 if (c?.type !== 'tool_use') continue;
-                if ((c.name === 'Task' || c.name === 'Agent') && c.input?.subagent_type) bump(result.agents, String(c.input.subagent_type), at);
+                if ((c.name === 'Task' || c.name === 'Agent') && c.input?.subagent_type) {
+                  bump(result.agents, String(c.input.subagent_type), at);
+                  if (result.agentRuns.length < 5000) result.agentRuns.push({ agentType: String(c.input.subagent_type), description: String(c.input.description ?? '').slice(0, 160), at });
+                }
                 if (c.name === 'Skill' && (c.input?.skill || c.input?.command)) bump(result.skills, String(c.input.skill ?? c.input.command), at);
               }
             }

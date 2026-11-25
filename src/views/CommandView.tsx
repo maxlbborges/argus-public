@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AgentUnit, Project } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { Topology } from '../components/Topology.tsx';
 import { Meter, Panel, Prio, Sigil, StatusChip, TaskBox } from '../components/bits.tsx';
-import { ago, cx, normPath, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
+import { ago, cx, heroForLive, normPath, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
 import { api } from '../api.ts';
 import { IconGit } from '../components/Icons.tsx';
 
@@ -34,8 +34,15 @@ function readShared(): boolean {
 }
 
 /** One labor and its company: the project-scoped heroes that live in its .claude/agents folder. */
+/** "4m 12s" since an ISO time. */
+function since(iso?: string): string {
+  if (!iso) return '';
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+}
+
 function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
-  const { openProject } = useStore();
+  const { openProject, liveByHero } = useStore();
   const now = Date.now();
   const doing = p.tasks.find((t) => t.status === 'doing');
   const next = p.nextAction ?? doing?.title ?? p.tasks.find((t) => t.status === 'todo')?.title;
@@ -56,12 +63,24 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
         <ul className="crew">
           {heroes.map((h) => {
             const hot = !!h.usage?.last && now - new Date(h.usage.last).getTime() < WEEK_MS;
+            const l = liveByHero.get(h.id);
+            const working = l?.status === 'working';
             return (
-              <li key={h.id} className={cx('crew-hero', hot && 'hot')} title={h.description}>
+              <li key={h.id} className={cx('crew-hero', hot && 'hot', working && 'live', l?.status === 'returned' && 'returned')} title={l ? `${l.description}${l.agentType !== h.name ? ` (launched as ${l.agentType})` : ''}` : h.description}>
                 <Sigil seed={h.id} size={26} />
-                <span className="crew-name">{h.name}</span>
+                <span className="crew-main">
+                  <span className="crew-name">
+                    {working && <span className="live-dot" aria-hidden />}
+                    {h.name}
+                  </span>
+                  {l && (
+                    <span className="crew-doing ellipsis">
+                      {working ? l.lastAction ?? l.description : `returned ${ago(l.lastAt)} ago · ${l.description}`}
+                    </span>
+                  )}
+                </span>
                 <span className="crew-use mono">
-                  {h.usage ? `${h.usage.count}× · ${ago(h.usage.last)}` : 'not yet summoned'}
+                  {working ? <b>IN ACTION · {since(l.startedAt)}</b> : h.usage ? `${h.usage.count}× · ${ago(h.usage.last)}` : 'not yet summoned'}
                 </span>
               </li>
             );
@@ -77,7 +96,15 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
 }
 
 export function CommandView() {
-  const { state, agents, skills, discovered, telemetry, openProject, act } = useStore();
+  const { state, agents, skills, discovered, telemetry, openProject, act, live } = useStore();
+  // re-render every second while someone is working, so the timers tick
+  const [, tick] = useState(0);
+  const anyWorking = live.some((l) => l.status === 'working');
+  useEffect(() => {
+    if (!anyWorking) return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [anyWorking]);
   const projects = state?.projects ?? [];
 
   const stats = useMemo(() => {
@@ -145,6 +172,9 @@ export function CommandView() {
   }, [projects, agents]);
   const enlisted = companies.reduce((n, c) => n + c.heroes.length, 0);
   const enlistedHot = companies.reduce((n, c) => n + c.heroes.filter((h) => h.usage?.last && Date.now() - new Date(h.usage.last).getTime() < WEEK_MS).length, 0);
+  const workingCount = live.filter((l) => l.status === 'working').length;
+  // runs that belong to no hero at all (an older run of a hero who is working again is not a stray)
+  const strays = live.filter((l) => !heroForLive(l, agents));
   const omensToday = signals.filter((s) => Date.now() - new Date(s.at).getTime() < DAY_MS).length;
 
   const byStatus = STATUS_ORDER.map((s) => ({ s, n: projects.filter((p) => p.status === s).length }));
@@ -217,7 +247,19 @@ export function CommandView() {
         </Panel>
       </div>
 
-      <Panel title="Companies" gr="ἑταιρεῖαι" right={<span className="label">each labor and the heroes in its .claude/agents</span>}>
+      <Panel
+        title="Companies"
+        gr="ἑταιρεῖαι"
+        right={
+          workingCount ? (
+            <span className="label live-label">
+              <span className="live-dot" aria-hidden /> {workingCount} {workingCount === 1 ? 'hero' : 'heroes'} in action
+            </span>
+          ) : (
+            <span className="label">each labor and the heroes in its .claude/agents</span>
+          )
+        }
+      >
         {companies.length === 0 ? (
           <div className="empty">NO LABORS UNDER WAY</div>
         ) : (
@@ -225,6 +267,21 @@ export function CommandView() {
             {companies.map(({ p, heroes }) => (
               <Company key={p.id} p={p} heroes={heroes} />
             ))}
+          </div>
+        )}
+        {strays.length > 0 && (
+          <div className="strays">
+            <span className="label">Also at work, outside any company</span>
+            <ul>
+              {strays.map((l) => (
+                <li key={l.id} className={cx('stray', l.status)}>
+                  {l.status === 'working' ? <span className="live-dot" aria-hidden /> : <span className="faint">✓</span>}
+                  <span className="mono stray-type">{l.agentType}</span>
+                  <span className="grow ellipsis">{l.description}</span>
+                  <span className="mono dim">{l.status === 'working' ? since(l.startedAt) : `${ago(l.lastAt)} ago`}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </Panel>

@@ -157,8 +157,26 @@ export interface Telemetry {
   scannedFiles: number;
   agents: Record<string, UsageStat>;
   skills: Record<string, UsageStat>;
+  /** Every subagent launch seen, newest last: lets a generic launch ("general-purpose") whose description names a hero count for that hero. */
+  agentRuns: { agentType: string; description: string; at: string }[];
   sessions: SessionSignal[];
   generatedAt: string;
+}
+
+/** A Claude Code subagent at work right now (or just finished), read from ~/.claude/projects/<cwd>/<session>/subagents. */
+export interface LiveAgent {
+  /** "<session-id>/agent-<id>" */
+  id: string;
+  /** subagent_type it was launched with, e.g. "themis" or "general-purpose". */
+  agentType: string;
+  /** The short task description it was given. */
+  description: string;
+  status: 'working' | 'returned';
+  startedAt?: string;
+  /** When its transcript was last written. */
+  lastAt: string;
+  /** Its most recent tool call, e.g. "Bash · Run the E2E suite". */
+  lastAction?: string;
 }
 
 export interface GithubRepo {

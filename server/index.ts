@@ -7,6 +7,7 @@ import { DB_FILE, getDb, log, mutate } from './db.ts';
 import { discoverProjects, probePath } from './scan.ts';
 import { CLAUDE_DIR, scanUnits } from './claude.ts';
 import { readTelemetry } from './telemetry.ts';
+import { readLiveAgents } from './live.ts';
 import { fetchGithub } from './github.ts';
 import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
 
@@ -74,6 +75,8 @@ const discovered = cached(60_000, () => {
 
 const telemetry = cached(5 * 60_000, () => readTelemetry(getDb().config.telemetry));
 const github = cached(5 * 60_000, () => fetchGithub(getDb().config.githubUser));
+/** Polled every few seconds by the UI; a short cache keeps several open tabs cheap. */
+const live = cached(2_000, () => (getDb().config.telemetry ? readLiveAgents() : Promise.resolve([])));
 
 const units = cached(30_000, async () => {
   const db = getDb();
@@ -381,6 +384,37 @@ function withUsage<T extends { name: string; owner?: string; scope: string; usag
   });
 }
 
+/**
+ * Credit generic launches to heroes: a run launched as e.g. "general-purpose" whose description names a hero
+ * as a whole word ("Themis runs the test suite") counts for that hero, preferring project-scoped heroes.
+ * Same rule as heroForLive() in the UI.
+ */
+function creditNamedRuns<T extends { name: string; scope: string; usage?: { count: number; last?: string } }>(
+  items: T[],
+  runs: { agentType: string; description: string; at: string }[],
+): T[] {
+  const known = new Set(items.map((i) => i.name.toLowerCase()));
+  const extra = new Map<T, { count: number; last?: string }>();
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matchers = items.filter((i) => i.name.length >= 3).map((i) => ({ i, re: new RegExp(`\\b${esc(i.name.toLowerCase())}\\b`) }));
+  for (const r of runs) {
+    if (known.has(r.agentType.toLowerCase())) continue; // already counted under its own name
+    const desc = r.description.toLowerCase();
+    const hit = matchers.filter((m) => m.re.test(desc)).sort((a, b) => (a.i.scope === 'project' ? 0 : 1) - (b.i.scope === 'project' ? 0 : 1))[0];
+    if (!hit) continue;
+    const cur = extra.get(hit.i) ?? { count: 0 };
+    cur.count++;
+    if (!cur.last || r.at > cur.last) cur.last = r.at;
+    extra.set(hit.i, cur);
+  }
+  return items.map((i) => {
+    const e = extra.get(i);
+    if (!e) return i;
+    const base = i.usage ?? { count: 0 };
+    return { ...i, usage: { count: base.count + e.count, last: [base.last, e.last].filter(Boolean).sort().pop() } };
+  });
+}
+
 const manualToAgent = (m: ManualUnit) => ({
   id: `manual:${m.id}`, name: m.name, description: m.description, tools: [], scope: 'manual' as const, owner: m.origin, format: 'manual' as const, modifiedAt: m.createdAt,
 });
@@ -393,10 +427,11 @@ app.get(
   wrap(async (req, res) => {
     const force = req.query.refresh === '1';
     if (force) await discovered(true);
-    const [u, t] = await Promise.all([units(force), telemetry(force)]);
+    // ?telemetry=1 re-reads usage counts only (used when a hero just finished), without rescanning every folder.
+    const [u, t] = await Promise.all([units(force), telemetry(force || req.query.telemetry === '1')]);
     const db = getDb();
     res.json({
-      agents: withUsage([...u.agents, ...db.manualAgents.map(manualToAgent)], t.agents),
+      agents: creditNamedRuns(withUsage([...u.agents, ...db.manualAgents.map(manualToAgent)], t.agents), t.agentRuns ?? []),
       skills: withUsage([...u.skills, ...db.manualSkills.map(manualToSkill)], t.skills),
     });
   }),
@@ -428,6 +463,8 @@ app.delete(
     res.status(204).end();
   }),
 );
+
+app.get('/api/live', wrap(async (_req, res) => res.json(await live())));
 
 app.get('/api/telemetry', wrap(async (req, res) => res.json(await telemetry(req.query.refresh === '1'))));
 

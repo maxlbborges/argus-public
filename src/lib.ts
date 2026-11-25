@@ -1,4 +1,4 @@
-import type { Priority, Project, ProjectStatus } from '../shared/types.ts';
+import type { AgentUnit, LiveAgent, Priority, Project, ProjectStatus } from '../shared/types.ts';
 
 export const STATUS_ORDER: ProjectStatus[] = ['active', 'queued', 'paused', 'done'];
 /** Greek gloss shown next to each status: under way · awaiting · at rest · it is finished. */
@@ -86,3 +86,19 @@ export const olympiadLabel = (d: Date) => {
   const { ol, year } = olympiad(d);
   return `OL. ${ol}·${year}`;
 };
+
+/**
+ * Which hero a running subagent is. First by the type it was launched with ("themis" → themis).
+ * If it was launched as a generic agent (e.g. "general-purpose") but its task description names a hero
+ * as a whole word ("Themis runs the test suite"), credit that hero, preferring project-scoped heroes.
+ */
+export function heroForLive(l: LiveAgent, agents: AgentUnit[]): AgentUnit | undefined {
+  const type = l.agentType.toLowerCase();
+  const exact = agents.find((a) => a.name.toLowerCase() === type || `${a.owner ?? ''}:${a.name}`.toLowerCase() === type);
+  if (exact) return exact;
+  const desc = l.description.toLowerCase();
+  const named = agents
+    .filter((a) => a.name.length >= 3 && new RegExp(`\\b${a.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(desc))
+    .sort((a, b) => (a.scope === 'project' ? 0 : 1) - (b.scope === 'project' ? 0 : 1));
+  return named[0];
+}

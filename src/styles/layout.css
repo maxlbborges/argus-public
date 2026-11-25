@@ -909,3 +909,26 @@
 .crew-hero.hot .crew-use { color: var(--red-hot); }
 .crew-empty { font-size: 11px; color: var(--ink-faint); line-height: 1.5; }
 .crew-empty b { color: var(--ink-dim); font-weight: 400; }
+
+/* ---------- heroes in action ---------- */
+
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hl-c); box-shadow: 0 0 10px var(--hl-c); animation: ember 1.1s ease-in-out infinite; vertical-align: 1px; margin-right: 7px; flex: none; }
+.live-label { display: inline-flex; align-items: center; color: var(--hl-c); }
+.crew-main { display: grid; min-width: 0; gap: 1px; }
+.crew-doing { font-size: 13.5px; color: var(--ink-dim); font-style: italic; }
+.crew-hero.live { background: rgb(var(--hl) / 0.12); box-shadow: inset 2px 0 0 var(--hl-c); }
+.crew-hero.live .crew-name { color: var(--white); }
+.crew-hero.live .crew-doing { color: var(--ink-2); }
+.crew-hero.live .crew-use b { color: var(--hl-c); font-weight: 700; }
+.crew-hero.returned .crew-doing { color: var(--ink-dim); }
+.strays { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--edge); display: grid; gap: 6px; }
+.strays ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.stray { display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--ink-2); min-width: 0; }
+.stray-type { font-size: 11px; color: var(--ink-dim); flex: none; }
+.stray.returned { opacity: 0.7; }
+.topo .unode.live path, .topo .unode.live rect:not([fill='transparent']) { fill: var(--hl-c); stroke: var(--hl-c); }
+.topo .unode.live .pulse { stroke: var(--hl-c); animation-duration: 1.2s; }
+.rail-badge.live { background: var(--hl-c); color: var(--bg); animation: ember 1.4s ease-in-out infinite; }
+.ucard.live { --edge-c: var(--hl-c); }
+.ready.live { color: var(--hl-c); }
+.ucard-live { font-size: 11.5px; color: var(--hl-c); }

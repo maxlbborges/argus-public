@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AgentUnit, DiscoveredProject, GithubState, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
+import type { AgentUnit, DiscoveredProject, GithubState, LiveAgent, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
 import { applyTheme, currentTheme } from './theme.ts';
 import { api } from './api.ts';
+import { heroForLive } from './lib.ts';
 
 export type View = 'command' | 'operations' | 'agents' | 'skills' | 'log' | 'system';
 
@@ -19,6 +20,10 @@ interface Store {
   skills: SkillUnit[];
   telemetry: Telemetry | null;
   github: GithubState | null;
+  /** Subagents working right now or just returned (polled every few seconds). */
+  live: LiveAgent[];
+  /** Hero (agent unit id) → what that hero is doing now. */
+  liveByHero: Map<string, LiveAgent>;
   online: boolean;
   loading: { units: boolean; discovered: boolean; github: boolean };
   view: View;
@@ -48,6 +53,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [units, setUnits] = useState<{ agents: AgentUnit[]; skills: SkillUnit[] }>({ agents: [], skills: [] });
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [github, setGithub] = useState<GithubState | null>(null);
+  const [live, setLive] = useState<LiveAgent[]>([]);
+  const workingIds = useRef<Set<string>>(new Set());
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState({ units: false, discovered: false, github: false });
   const [view, setViewRaw] = useState<View>(() => (location.hash.slice(1) as View) || 'command');
@@ -169,13 +176,53 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshState, refreshDiscovered, refreshUnits, refreshGithub]);
 
+  // Heroes at work: poll the live list. When one finishes, re-read usage counts so its run count goes up right away.
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      try {
+        const list = await api.live();
+        if (stop) return;
+        setLive(list);
+        const nowWorking = new Set(list.filter((l) => l.status === 'working').map((l) => l.id));
+        const finished = [...workingIds.current].some((id) => !nowWorking.has(id));
+        workingIds.current = nowWorking;
+        if (finished) {
+          const [u, t] = await Promise.all([api.units(false, true), api.telemetry()]);
+          if (!stop) {
+            setUnits(u);
+            setTelemetry(t);
+          }
+        }
+      } catch {
+        /* offline */
+      }
+    };
+    void tick();
+    const t = setInterval(() => void tick(), 4_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, []);
+
+  const liveByHero = useMemo(() => {
+    const m = new Map<string, LiveAgent>();
+    for (const l of live) {
+      const hero = heroForLive(l, units.agents);
+      // the working entry wins over an older returned one for the same hero
+      if (hero && (!m.has(hero.id) || (l.status === 'working' && m.get(hero.id)!.status !== 'working'))) m.set(hero.id, l);
+    }
+    return m;
+  }, [live, units.agents]);
+
   const value = useMemo<Store>(
     () => ({
-      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, online, loading,
+      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, live, liveByHero, online, loading,
       view, setView, openProjectId, openProject, creating, setCreating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
     }),
-    [state, discovered, units, telemetry, github, online, loading, view, setView, openProjectId, creating,
+    [state, discovered, units, telemetry, github, live, liveByHero, online, loading, view, setView, openProjectId, creating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
   );
 

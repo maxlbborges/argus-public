@@ -40,7 +40,7 @@ const statusColor: Record<string, string> = {
 
 /** `showShared`: also draw heroes and relics that don't belong to a labor (user, plugin, manual). Off by default to keep the map readable. */
 export function Topology({ showShared = false }: { showShared?: boolean }) {
-  const { state, agents, skills, openProject } = useStore();
+  const { state, agents, skills, openProject, liveByHero } = useStore();
   const [hover, setHover] = useState<string | null>(null);
 
   const graph = useMemo(() => {
@@ -176,10 +176,10 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
             <g
               key={u.id}
               transform={`translate(${u.x},${u.y})`}
-              className={cx('unode', u.u.kind, u.hot && 'hot', dim(u.id) && 'faded')}
+              className={cx('unode', u.u.kind, u.hot && 'hot', liveByHero.get(u.id)?.status === 'working' && 'live', dim(u.id) && 'faded')}
               onMouseEnter={() => setHover(u.id)}
             >
-              {u.hot && <circle r="6" className="pulse" />}
+              {(u.hot || liveByHero.get(u.id)?.status === 'working') && <circle r="6" className="pulse" />}
               {u.u.kind === 'agent' ? (
                 <path d={`M0,${-s - 1} L${s},${s} L${-s},${s}Z`} />
               ) : (
@@ -276,6 +276,9 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
                 {hovered.u.owner ? `:${hovered.u.owner}` : ''}
               </div>
               <div className="tip-name">{hovered.u.name}</div>
+              {liveByHero.get(hovered.u.id)?.status === 'working' && (
+                <div className="tip-next">⚡ {liveByHero.get(hovered.u.id)!.lastAction ?? liveByHero.get(hovered.u.id)!.description}</div>
+              )}
               {hovered.u.description && <div className="tip-desc clamp-2">{hovered.u.description}</div>}
               <div className="mono dim tip-meta">
                 {hovered.u.usage ? `${hovered.u.usage.count} summonings · last ${ago(hovered.u.usage.last)} ago` : 'never summoned'}

@@ -1,5 +1,5 @@
 import type {
-  AgentUnit, Config, DiscoveredProject, GithubState, ManualUnit, Project, RootStatus, SkillUnit, StatePayload, SweepReport, Task, Telemetry,
+  AgentUnit, Config, DiscoveredProject, GithubState, LiveAgent, ManualUnit, Project, RootStatus, SkillUnit, StatePayload, SweepReport, Task, Telemetry,
 } from '../shared/types.ts';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -40,7 +40,9 @@ export const api = {
   ignore: (path: string) => req<void>('POST', '/api/discovered/ignore', { path }),
   unignoreAll: () => req<void>('POST', '/api/discovered/unignore'),
 
-  units: (refresh?: boolean) => req<{ agents: AgentUnit[]; skills: SkillUnit[] }>('GET', `/api/units${q(refresh)}`),
+  units: (refresh?: boolean, freshUsage?: boolean) =>
+    req<{ agents: AgentUnit[]; skills: SkillUnit[] }>('GET', `/api/units${refresh ? '?refresh=1' : freshUsage ? '?telemetry=1' : ''}`),
+  live: () => req<LiveAgent[]>('GET', '/api/live'),
   addUnit: (kind: 'agents' | 'skills', u: Partial<ManualUnit>) => req<ManualUnit>('POST', `/api/units/${kind}`, u),
   deleteUnit: (kind: 'agents' | 'skills', id: string) => req<void>('DELETE', `/api/units/${kind}/${encodeURIComponent(id)}`),
 
