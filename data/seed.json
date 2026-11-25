@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "config": {
+    "operator": "ARCHON",
+    "realm": "TERRA",
+    "realmGr": "ΓΑΙΑ",
+    "theme": "melas",
+    "scanRoots": [
+      "~/Projects"
+    ],
+    "scanDepth": 2,
+    "extraAgentPaths": [],
+    "extraSkillPaths": [],
+    "githubUser": "",
+    "telemetry": true,
+    "bootSequence": true
+  },
+  "projects": [
+    {
+      "id": "prj_web",
+      "name": "Example Web App",
+      "codename": "AGORA",
+      "description": "A demo front-end project. Replace it with your own labors, or let the scan find the repos under your scan roots.",
+      "status": "active",
+      "priority": "p1",
+      "tags": [
+        "react",
+        "typescript",
+        "frontend"
+      ],
+      "path": "~/Projects/example-web-app",
+      "nextAction": "Point scan roots at your code folders in the FORGE",
+      "tasks": [
+        {
+          "id": "tsk_w1",
+          "title": "Set scan roots and GitHub in the FORGE",
+          "status": "doing",
+          "priority": "p1",
+          "createdAt": "2026-11-03T18:00:00.000Z"
+        },
+        {
+          "id": "tsk_w2",
+          "title": "Add end-to-end tests for the sign-up flow",
+          "status": "todo",
+          "priority": "p2",
+          "createdAt": "2026-11-03T18:00:00.000Z"
+        },
+        {
+          "id": "tsk_w3",
+          "title": "Set up CI to run lint, typecheck and tests",
+          "status": "done",
+          "priority": "p1",
+          "createdAt": "2026-11-03T18:00:00.000Z",
+          "doneAt": "2026-11-03T18:00:00.000Z"
+        }
+      ],
+      "source": "seed"
+    },
+    {
+      "id": "prj_api",
+      "name": "Example API",
+      "codename": "HERMES",
+      "description": "A demo back-end service with a REST API and a database.",
+      "status": "queued",
+      "priority": "p2",
+      "tags": [
+        "node",
+        "api",
+        "postgres"
+      ],
+      "path": "~/Projects/example-api",
+      "nextAction": "Design the first endpoints",
+      "tasks": [
+        {
+          "id": "tsk_a1",
+          "title": "Write the first database migration",
+          "status": "todo",
+          "priority": "p1",
+          "createdAt": "2026-11-03T18:00:00.000Z"
+        },
+        {
+          "id": "tsk_a2",
+          "title": "Add request validation and error handling",
+          "status": "todo",
+          "priority": "p2",
+          "createdAt": "2026-11-03T18:00:00.000Z"
+        }
+      ],
+      "source": "seed"
+    },
+    {
+      "id": "prj_cli",
+      "name": "Example CLI Tool",
+      "codename": "ORGANON",
+      "description": "A demo command-line tool, paused to show how parked labors look.",
+      "status": "paused",
+      "priority": "p3",
+      "tags": [
+        "cli",
+        "python"
+      ],
+      "nextAction": "Decide whether to finish or archive",
+      "tasks": [],
+      "source": "seed"
+    }
+  ],
+  "activity": [],
+  "manualAgents": [],
+  "manualSkills": [],
+  "ignoredPaths": []
+}

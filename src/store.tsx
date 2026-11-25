@@ -1,0 +1,189 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { AgentUnit, DiscoveredProject, GithubState, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
+import { applyTheme, currentTheme } from './theme.ts';
+import { api } from './api.ts';
+
+export type View = 'command' | 'operations' | 'agents' | 'skills' | 'log' | 'system';
+
+export interface Toast {
+  id: number;
+  title: string;
+  body?: string;
+  tone?: 'ok' | 'warn' | 'err';
+}
+
+interface Store {
+  state: StatePayload | null;
+  discovered: DiscoveredProject[];
+  agents: AgentUnit[];
+  skills: SkillUnit[];
+  telemetry: Telemetry | null;
+  github: GithubState | null;
+  online: boolean;
+  loading: { units: boolean; discovered: boolean; github: boolean };
+  view: View;
+  setView: (v: View) => void;
+  openProjectId: string | null;
+  openProject: (id: string | null) => void;
+  creating: boolean;
+  setCreating: (v: boolean) => void;
+  refreshState: () => Promise<void>;
+  refreshDiscovered: (force?: boolean) => Promise<void>;
+  refreshUnits: (force?: boolean) => Promise<void>;
+  refreshGithub: (force?: boolean) => Promise<void>;
+  rescanAll: () => Promise<SweepReport | undefined>;
+  /** Run a mutation, refresh state, toast on failure. */
+  act: <T>(fn: () => Promise<T>, success?: string) => Promise<T | undefined>;
+  theme: ThemeId;
+  setTheme: (t: ThemeId) => void;
+  toasts: Toast[];
+  toast: (t: Omit<Toast, 'id'>) => void;
+}
+
+const Ctx = createContext<Store | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<StatePayload | null>(null);
+  const [discovered, setDiscovered] = useState<DiscoveredProject[]>([]);
+  const [units, setUnits] = useState<{ agents: AgentUnit[]; skills: SkillUnit[] }>({ agents: [], skills: [] });
+  const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
+  const [github, setGithub] = useState<GithubState | null>(null);
+  const [online, setOnline] = useState(true);
+  const [loading, setLoading] = useState({ units: false, discovered: false, github: false });
+  const [view, setViewRaw] = useState<View>(() => (location.hash.slice(1) as View) || 'command');
+  const [openProjectId, openProject] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [theme, setThemeState] = useState<ThemeId>(currentTheme);
+  const toastId = useRef(0);
+
+  const toast = useCallback((t: Omit<Toast, 'id'>) => {
+    const id = ++toastId.current;
+    setToasts((xs) => [...xs.slice(-3), { ...t, id }]);
+    setTimeout(() => setToasts((xs) => xs.filter((x) => x.id !== id)), 3800);
+  }, []);
+
+  const setView = useCallback((v: View) => {
+    setViewRaw(v);
+    history.replaceState(null, '', `#${v}`);
+  }, []);
+
+  const setTheme = useCallback((t: ThemeId) => {
+    applyTheme(t);
+    setThemeState(t);
+    void api.saveConfig({ theme: t }).catch(() => {});
+  }, []);
+
+  const refreshState = useCallback(async () => {
+    try {
+      const s = await api.state();
+      setState(s);
+      // The saved theme wins unless the URL forces one (?theme=…).
+      if (!new URLSearchParams(location.search).has('theme') && s.config.theme) {
+        applyTheme(s.config.theme);
+        setThemeState(s.config.theme);
+      }
+      setOnline(true);
+    } catch {
+      setOnline(false);
+    }
+  }, []);
+
+  const refreshDiscovered = useCallback(async (force?: boolean) => {
+    setLoading((l) => ({ ...l, discovered: true }));
+    try {
+      setDiscovered(await api.discovered(force));
+    } catch {
+      /* offline */
+    } finally {
+      setLoading((l) => ({ ...l, discovered: false }));
+    }
+  }, []);
+
+  const refreshUnits = useCallback(async (force?: boolean) => {
+    setLoading((l) => ({ ...l, units: true }));
+    try {
+      const [u, t] = await Promise.all([api.units(force), api.telemetry(force)]);
+      setUnits(u);
+      setTelemetry(t);
+    } catch {
+      /* offline */
+    } finally {
+      setLoading((l) => ({ ...l, units: false }));
+    }
+  }, []);
+
+  const refreshGithub = useCallback(async (force?: boolean) => {
+    setLoading((l) => ({ ...l, github: true }));
+    try {
+      setGithub(await api.github(force));
+    } catch {
+      /* offline */
+    } finally {
+      setLoading((l) => ({ ...l, github: false }));
+    }
+  }, []);
+
+  const rescanAll = useCallback(async (): Promise<SweepReport | undefined> => {
+    setLoading({ units: true, discovered: true, github: true });
+    try {
+      // Server re-indexes everything in one pass; then pull the fresh caches.
+      const report = await api.sweep();
+      await Promise.all([refreshDiscovered(), refreshUnits(), refreshGithub(), refreshState()]);
+      toast({ title: 'SWEEP COMPLETE', body: `${report.discovered} repos · ${report.agents} agents · ${report.skills} skills · ${report.ms}ms`, tone: 'ok' });
+      return report;
+    } catch (err) {
+      toast({ title: 'SWEEP FAILED', body: (err as Error).message, tone: 'err' });
+      return undefined;
+    } finally {
+      setLoading({ units: false, discovered: false, github: false });
+    }
+  }, [refreshDiscovered, refreshUnits, refreshGithub, refreshState, toast]);
+
+  const act = useCallback(
+    async <T,>(fn: () => Promise<T>, success?: string) => {
+      try {
+        const r = await fn();
+        await refreshState();
+        if (success) toast({ title: success, tone: 'ok' });
+        return r;
+      } catch (err) {
+        toast({ title: 'COMMAND REJECTED', body: (err as Error).message, tone: 'err' });
+        return undefined;
+      }
+    },
+    [refreshState, toast],
+  );
+
+  useEffect(() => {
+    void refreshState();
+    void refreshDiscovered();
+    void refreshUnits();
+    void refreshGithub();
+    const t = setInterval(() => void refreshState(), 20_000);
+    const onHash = () => setViewRaw((location.hash.slice(1) as View) || 'command');
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, [refreshState, refreshDiscovered, refreshUnits, refreshGithub]);
+
+  const value = useMemo<Store>(
+    () => ({
+      state, discovered, agents: units.agents, skills: units.skills, telemetry, github, online, loading,
+      view, setView, openProjectId, openProject, creating, setCreating,
+      refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
+    }),
+    [state, discovered, units, telemetry, github, online, loading, view, setView, openProjectId, creating,
+      refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
+  );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useStore(): Store {
+  const s = useContext(Ctx);
+  if (!s) throw new Error('useStore outside provider');
+  return s;
+}

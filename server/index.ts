@@ -1,0 +1,465 @@
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import type { Config, ManualUnit, Priority, Project, ProjectStatus, StatePayload, SystemInfo, Task, TaskStatus } from '../shared/types.ts';
+import { DB_FILE, getDb, log, mutate } from './db.ts';
+import { discoverProjects, probePath } from './scan.ts';
+import { CLAUDE_DIR, scanUnits } from './claude.ts';
+import { readTelemetry } from './telemetry.ts';
+import { fetchGithub } from './github.ts';
+import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
+
+loadDotEnv();
+const PORT = Number(process.env.TENSHU_PORT ?? 7077);
+const HOST = process.env.TENSHU_HOST ?? '127.0.0.1'; // local only by default
+const STARTED = Date.now();
+
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+// ---------- helpers ----------
+
+const STATUSES: ProjectStatus[] = ['active', 'queued', 'paused', 'done'];
+const PRIORITIES: Priority[] = ['p0', 'p1', 'p2', 'p3'];
+const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'done'];
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const pick = <T extends string>(v: unknown, allowed: T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
+const text = (v: unknown, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const tags = (v: unknown) =>
+  (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 12);
+
+function findProject(id: string): Project {
+  const p = getDb().projects.find((x) => x.id === id);
+  if (!p) throw new HttpError(404, 'Project not found');
+  return p;
+}
+
+function codenameFor(name: string): string {
+  const word = name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean)[0] ?? 'UNIT';
+  return `OP-${word.toUpperCase().slice(0, 12)}`;
+}
+
+function systemInfo(): SystemInfo {
+  return {
+    hostname: os.hostname(),
+    platform: `${os.type()} ${os.release()}`,
+    home: os.homedir(),
+    node: process.version,
+    uptimeSec: Math.round((Date.now() - STARTED) / 1000),
+    claudeDir: CLAUDE_DIR,
+    claudeDirFound: fs.existsSync(CLAUDE_DIR),
+    dataFile: DB_FILE,
+  };
+}
+
+const wrap =
+  (fn: (req: Request, res: Response) => unknown | Promise<unknown>) =>
+  (req: Request, res: Response, next: NextFunction) =>
+    Promise.resolve(fn(req, res)).catch(next);
+
+// ---------- cached sources ----------
+
+const discovered = cached(60_000, () => {
+  const { scanRoots, scanDepth } = getDb().config;
+  return discoverProjects(scanRoots, scanDepth);
+});
+
+const telemetry = cached(5 * 60_000, () => readTelemetry(getDb().config.telemetry));
+const github = cached(5 * 60_000, () => fetchGithub(getDb().config.githubUser));
+
+const units = cached(30_000, async () => {
+  const db = getDb();
+  const disc = await discovered();
+  const dirs = new Map<string, { path: string; name: string }>();
+  for (const d of disc) dirs.set(pathKey(d.path), { path: d.path, name: d.name });
+  for (const p of db.projects) if (p.path) dirs.set(pathKey(p.path), { path: expandHome(p.path), name: p.name });
+  const scanned = await scanUnits({
+    projectDirs: [...dirs.values()],
+    extraAgentPaths: db.config.extraAgentPaths,
+    extraSkillPaths: db.config.extraSkillPaths,
+  });
+  return scanned;
+});
+
+function invalidate() {
+  void discovered(true).catch(() => {});
+}
+
+// ---------- routes: state ----------
+
+app.get(
+  '/api/state',
+  wrap((_req, res) => {
+    const db = getDb();
+    const payload: StatePayload = {
+      config: db.config,
+      projects: db.projects,
+      activity: db.activity.slice(0, 150),
+      manualAgents: db.manualAgents,
+      manualSkills: db.manualSkills,
+      ignoredPaths: db.ignoredPaths,
+      system: systemInfo(),
+    };
+    res.json(payload);
+  }),
+);
+
+app.put(
+  '/api/config',
+  wrap((req, res) => {
+    const b = req.body as Partial<Config>;
+    const strList = (v: unknown) => (Array.isArray(v) ? v.map((s) => String(s).trim()).filter(Boolean).slice(0, 30) : undefined);
+    const before = JSON.stringify(getDb().config);
+    const changed: string[] = [];
+    mutate((db) => {
+      const c = db.config;
+      const set = <K extends keyof Config>(k: K, v: Config[K] | undefined) => {
+        if (v === undefined || JSON.stringify(c[k]) === JSON.stringify(v)) return;
+        c[k] = v;
+        changed.push(k);
+      };
+      if (typeof b.operator === 'string') set('operator', text(b.operator, 40) || c.operator);
+      if (typeof b.corpName === 'string') set('corpName', text(b.corpName, 24).toUpperCase() || c.corpName);
+      if (typeof b.corpJp === 'string') set('corpJp', text(b.corpJp, 8));
+      if (b.theme === 'kokuseki' || b.theme === 'spectre') set('theme', b.theme);
+      set('scanRoots', strList(b.scanRoots));
+      if (typeof b.scanDepth === 'number' && Number.isFinite(b.scanDepth)) set('scanDepth', Math.max(1, Math.min(5, Math.round(b.scanDepth))));
+      set('extraAgentPaths', strList(b.extraAgentPaths));
+      set('extraSkillPaths', strList(b.extraSkillPaths));
+      if (typeof b.githubUser === 'string') set('githubUser', text(b.githubUser, 60));
+      if (typeof b.telemetry === 'boolean') set('telemetry', b.telemetry);
+      if (typeof b.bootSequence === 'boolean') set('bootSequence', b.bootSequence);
+      if (changed.length === 1 && changed[0] === 'theme') log('system', `Color scheme → ${c.theme.toUpperCase()}`);
+      else if (changed.length) log('system', `Configuration updated: ${changed.join(', ')}`);
+    });
+    // Only re-index when something that affects scanning changed (a theme switch shouldn't trigger a sweep).
+    if (JSON.stringify(getDb().config) !== before && changed.some((k) => k !== 'theme' && k !== 'bootSequence')) {
+      void discovered(true).catch(() => {});
+      void units(true).catch(() => {});
+      void telemetry(true).catch(() => {});
+      void github(true).catch(() => {});
+    }
+    res.json({ config: getDb().config, changed });
+  }),
+);
+
+/** Which scan roots exist on disk and how many projects each one yielded. */
+async function rootReport() {
+  const list = await discovered();
+  return Promise.all(
+    getDb().config.scanRoots.map(async (root) => {
+      const abs = path.resolve(expandHome(root));
+      const exists = await isDir(abs);
+      const key = pathKey(abs) + '/';
+      return { root, path: abs, exists, found: list.filter((d) => pathKey(d.path).startsWith(key)).length };
+    }),
+  );
+}
+
+app.get('/api/roots', wrap(async (_req, res) => res.json(await rootReport())));
+
+/** Full re-index of every source, returning a report the UI can show. */
+app.post(
+  '/api/sweep',
+  wrap(async (_req, res) => {
+    const started = Date.now();
+    const [disc, u, t, gh] = await Promise.all([
+      discovered(true),
+      units(true),
+      telemetry(true),
+      github(true).catch((e: Error) => ({ configured: true, authenticated: false, repos: [], error: e.message })),
+    ]);
+    const roots = await rootReport();
+    const report = {
+      ms: Date.now() - started,
+      roots,
+      discovered: disc.length,
+      agents: u.agents.length + getDb().manualAgents.length,
+      skills: u.skills.length + getDb().manualSkills.length,
+      transcripts: t.scannedFiles,
+      github: gh.configured ? (gh.error ? `error: ${gh.error}` : `${gh.repos.length} repos`) : 'not configured',
+      claudeDirFound: fs.existsSync(CLAUDE_DIR),
+    };
+    mutate(() => log('scan', `Sweep: ${report.discovered} repos · ${report.agents} agents · ${report.skills} skills · ${report.ms}ms`));
+    res.json(report);
+  }),
+);
+
+// ---------- routes: projects ----------
+
+app.post(
+  '/api/projects',
+  wrap((req, res) => {
+    const b = req.body ?? {};
+    const name = text(b.name, 120);
+    if (!name) throw new HttpError(400, 'name is required');
+    const stamp = nowIso();
+    const project: Project = {
+      id: uid('prj_'),
+      name,
+      codename: text(b.codename, 40).toUpperCase() || codenameFor(name),
+      description: text(b.description),
+      status: pick(b.status, STATUSES, 'queued'),
+      priority: pick(b.priority, PRIORITIES, 'p2'),
+      tags: tags(b.tags),
+      path: text(b.path, 500) ? expandHome(text(b.path, 500)) : undefined,
+      repo: text(b.repo, 200) || undefined,
+      nextAction: text(b.nextAction, 300) || undefined,
+      tasks: [],
+      source: pick(b.source, ['manual', 'scan', 'github', 'seed'], 'manual'),
+      createdAt: stamp,
+      updatedAt: stamp,
+    };
+    mutate((db) => {
+      db.projects.push(project);
+      log('project', `Operation ${project.codename} registered — ${project.name}`, project.id);
+    });
+    invalidate();
+    res.status(201).json(project);
+  }),
+);
+
+app.patch(
+  '/api/projects/:id',
+  wrap((req, res) => {
+    const p = findProject(req.params.id as string);
+    const b = req.body ?? {};
+    mutate(() => {
+      const before = p.status;
+      if ('name' in b) p.name = text(b.name, 120) || p.name;
+      if ('codename' in b) p.codename = text(b.codename, 40).toUpperCase() || p.codename;
+      if ('description' in b) p.description = text(b.description);
+      if ('status' in b) p.status = pick(b.status, STATUSES, p.status);
+      if ('priority' in b) p.priority = pick(b.priority, PRIORITIES, p.priority);
+      if ('tags' in b) p.tags = tags(b.tags);
+      if ('path' in b) p.path = text(b.path, 500) ? expandHome(text(b.path, 500)) : undefined;
+      if ('repo' in b) p.repo = text(b.repo, 200) || undefined;
+      if ('nextAction' in b) p.nextAction = text(b.nextAction, 300) || undefined;
+      p.updatedAt = nowIso();
+      if (before !== p.status) log('project', `${p.codename} status ${before.toUpperCase()} → ${p.status.toUpperCase()}`, p.id);
+      else log('project', `${p.codename} dossier updated`, p.id);
+    });
+    if ('path' in b) invalidate();
+    res.json(p);
+  }),
+);
+
+app.delete(
+  '/api/projects/:id',
+  wrap((req, res) => {
+    const p = findProject(req.params.id as string);
+    mutate((db) => {
+      db.projects = db.projects.filter((x) => x.id !== p.id);
+      log('project', `${p.codename} decommissioned`);
+    });
+    res.status(204).end();
+  }),
+);
+
+app.post(
+  '/api/projects/:id/tasks',
+  wrap((req, res) => {
+    const p = findProject(req.params.id as string);
+    const title = text(req.body?.title, 300);
+    if (!title) throw new HttpError(400, 'title is required');
+    const task: Task = {
+      id: uid('tsk_'),
+      title,
+      status: pick(req.body?.status, TASK_STATUSES, 'todo'),
+      priority: pick(req.body?.priority, PRIORITIES, 'p2'),
+      createdAt: nowIso(),
+    };
+    mutate(() => {
+      p.tasks.push(task);
+      p.updatedAt = nowIso();
+      log('task', `${p.codename} // new directive: ${task.title}`, p.id);
+    });
+    res.status(201).json(task);
+  }),
+);
+
+app.patch(
+  '/api/projects/:id/tasks/:taskId',
+  wrap((req, res) => {
+    const p = findProject(req.params.id as string);
+    const t = p.tasks.find((x) => x.id === req.params.taskId);
+    if (!t) throw new HttpError(404, 'Task not found');
+    const b = req.body ?? {};
+    mutate(() => {
+      if ('title' in b) t.title = text(b.title, 300) || t.title;
+      if ('priority' in b) t.priority = pick(b.priority, PRIORITIES, t.priority);
+      if ('status' in b) {
+        const next = pick(b.status, TASK_STATUSES, t.status);
+        if (next !== t.status) {
+          t.status = next;
+          t.doneAt = next === 'done' ? nowIso() : undefined;
+          log('task', `${p.codename} // ${next === 'done' ? 'completed' : next === 'doing' ? 'engaged' : 'requeued'}: ${t.title}`, p.id);
+        }
+      }
+      p.updatedAt = nowIso();
+    });
+    res.json(t);
+  }),
+);
+
+app.delete(
+  '/api/projects/:id/tasks/:taskId',
+  wrap((req, res) => {
+    const p = findProject(req.params.id as string);
+    mutate(() => {
+      p.tasks = p.tasks.filter((x) => x.id !== req.params.taskId);
+      p.updatedAt = nowIso();
+    });
+    res.status(204).end();
+  }),
+);
+
+// ---------- routes: discovery ----------
+
+app.get(
+  '/api/discovered',
+  wrap(async (req, res) => {
+    const list = await discovered(req.query.refresh === '1');
+    const db = getDb();
+    const tracked = new Map(db.projects.filter((p) => p.path).map((p) => [pathKey(p.path!), p.id]));
+    const ignored = new Set(db.ignoredPaths.map(pathKey));
+    // Also probe tracked projects that live outside the scan roots so their git signals show up.
+    const known = new Set(list.map((d) => pathKey(d.path)));
+    const extra = await Promise.all(
+      db.projects.filter((p) => p.path && !known.has(pathKey(p.path))).map((p) => probePath(p.path!)),
+    );
+    const all = [...list, ...extra.filter((x): x is NonNullable<typeof x> => !!x)];
+    res.json(
+      all
+        .filter((d) => !ignored.has(pathKey(d.path)))
+        .map((d) => ({ ...d, trackedBy: tracked.get(pathKey(d.path)) })),
+    );
+  }),
+);
+
+app.post(
+  '/api/discovered/ignore',
+  wrap((req, res) => {
+    const p = text(req.body?.path, 500);
+    if (!p) throw new HttpError(400, 'path is required');
+    mutate((db) => {
+      if (!db.ignoredPaths.some((x) => pathKey(x) === pathKey(p))) db.ignoredPaths.push(p);
+    });
+    res.json({ ok: true });
+  }),
+);
+
+app.post(
+  '/api/discovered/unignore',
+  wrap((_req, res) => {
+    mutate((db) => {
+      db.ignoredPaths = [];
+    });
+    res.json({ ok: true });
+  }),
+);
+
+// ---------- routes: agents / skills ----------
+
+function withUsage<T extends { name: string; owner?: string; scope: string; usage?: unknown }>(
+  items: T[],
+  stats: Record<string, { count: number; last?: string }>,
+): T[] {
+  const lower = new Map(Object.entries(stats).map(([k, v]) => [k.toLowerCase(), v]));
+  return items.map((it) => {
+    const keys = [it.name, it.owner ? `${it.owner}:${it.name}` : ''].filter(Boolean).map((k) => k.toLowerCase());
+    const hit = keys.map((k) => lower.get(k)).find(Boolean);
+    return hit ? { ...it, usage: hit } : it;
+  });
+}
+
+const manualToAgent = (m: ManualUnit) => ({
+  id: `manual:${m.id}`, name: m.name, description: m.description, tools: [], scope: 'manual' as const, owner: m.origin, format: 'manual' as const, modifiedAt: m.createdAt,
+});
+const manualToSkill = (m: ManualUnit) => ({
+  id: `manual:${m.id}`, name: m.name, description: m.description, scope: 'manual' as const, owner: m.origin, files: 0, modifiedAt: m.createdAt,
+});
+
+app.get(
+  '/api/units',
+  wrap(async (req, res) => {
+    const force = req.query.refresh === '1';
+    if (force) await discovered(true);
+    const [u, t] = await Promise.all([units(force), telemetry(force)]);
+    const db = getDb();
+    res.json({
+      agents: withUsage([...u.agents, ...db.manualAgents.map(manualToAgent)], t.agents),
+      skills: withUsage([...u.skills, ...db.manualSkills.map(manualToSkill)], t.skills),
+    });
+  }),
+);
+
+app.post(
+  '/api/units/:kind',
+  wrap((req, res) => {
+    const kind = req.params.kind === 'agents' ? 'manualAgents' : req.params.kind === 'skills' ? 'manualSkills' : null;
+    if (!kind) throw new HttpError(404, 'Unknown unit kind');
+    const name = text(req.body?.name, 80);
+    if (!name) throw new HttpError(400, 'name is required');
+    const unit: ManualUnit = { id: uid('mu_'), name, description: text(req.body?.description, 400), origin: text(req.body?.origin, 40) || 'manual', createdAt: nowIso() };
+    mutate((db) => {
+      db[kind].push(unit);
+      log(kind === 'manualAgents' ? 'agent' : 'skill', `${kind === 'manualAgents' ? 'Agent' : 'Skill'} ${unit.name} registered (${unit.origin})`);
+    });
+    res.status(201).json(unit);
+  }),
+);
+
+app.delete(
+  '/api/units/:kind/:id',
+  wrap((req, res) => {
+    const kind = req.params.kind === 'agents' ? 'manualAgents' : 'manualSkills';
+    mutate((db) => {
+      db[kind] = db[kind].filter((u) => u.id !== req.params.id && `manual:${u.id}` !== req.params.id);
+    });
+    res.status(204).end();
+  }),
+);
+
+app.get('/api/telemetry', wrap(async (req, res) => res.json(await telemetry(req.query.refresh === '1'))));
+
+// ---------- routes: github ----------
+
+app.get(
+  '/api/github',
+  wrap(async (req, res) => {
+    const gh = await github(req.query.refresh === '1');
+    const tracked = new Map(getDb().projects.filter((p) => p.repo).map((p) => [p.repo!.toLowerCase(), p.id]));
+    res.json({ ...gh, repos: gh.repos.map((r) => ({ ...r, trackedBy: tracked.get(r.fullName.toLowerCase()) })) });
+  }),
+);
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, at: nowIso() }));
+
+// ---------- static (production) ----------
+
+const dist = path.join(ROOT, 'dist');
+if (process.env.NODE_ENV === 'production' && fs.existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
+
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const status = err instanceof HttpError ? err.status : 500;
+  if (status === 500) console.error(err);
+  res.status(status).json({ error: (err as Error).message ?? 'Internal error' });
+});
+
+app.listen(PORT, HOST, () => {
+  const mode = process.env.NODE_ENV === 'production' ? `http://localhost:${PORT}` : 'API only (UI on http://localhost:5177)';
+  console.log(`\n  天守 TENSHU core online — ${mode}`);
+  console.log(`  datastore: ${DB_FILE}`);
+  console.log(`  claude dir: ${CLAUDE_DIR}${fs.existsSync(CLAUDE_DIR) ? '' : ' (not found)'}\n`);
+});

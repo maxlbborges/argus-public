@@ -1,0 +1,499 @@
+/* ==========================================================================
+   TENSHU // 天守 — corporate-noir theme (Arasaka-inspired: black, crimson, bone)
+   ========================================================================== */
+
+:root,
+:root[data-theme='kokuseki'] {
+  /* --- palette as RGB triplets so every tint can use rgb(var(--x) / alpha) --- */
+  --acc: 227 0 27;          /* primary accent  */
+  --acc-hot: 255 42 61;     /* bright accent / glow */
+  --acc-deep: 122 0 16;     /* dark accent */
+  --tint: 40 6 10;          /* accent-tinted near-black for hot surfaces */
+  --hl: 255 42 61;          /* secondary highlight (kanji, headers) */
+  --warn: 224 164 58;
+  --ok: 95 208 196;
+  --paper: 233 230 225;     /* edges / grid lines */
+
+  --bg: #050608;
+  --bg-2: #0a0c0f;
+  --fill: rgba(12, 14, 18, 0.86);
+  --fill-2: rgba(18, 20, 25, 0.92);
+
+  --ink: #ece8e1;
+  --ink-2: #b9b6b0;
+  --ink-dim: #81848a;
+  --ink-faint: #4a4e55;
+  --white: #f6f3ee;
+}
+
+/* SPECTRE 亡霊 — cold violet-blue HUD with signal-yellow highlights */
+:root[data-theme='spectre'] {
+  --acc: 92 84 240;
+  --acc-hot: 138 128 255;
+  --acc-deep: 46 40 132;
+  --tint: 20 18 62;
+  --hl: 236 226 74;
+  --warn: 236 226 74;
+  --ok: 94 236 218;
+  --paper: 160 168 255;
+
+  --bg: #05060f;
+  --bg-2: #090b1a;
+  --fill: rgba(9, 11, 28, 0.86);
+  --fill-2: rgba(14, 16, 38, 0.92);
+
+  --ink: #e4e6ff;
+  --ink-2: #b2b6e2;
+  --ink-dim: #7b80b4;
+  --ink-faint: #464b80;
+  --white: #f3f4ff;
+}
+
+:root {
+  --edge: rgb(var(--paper) / 0.11);
+  --edge-2: rgb(var(--paper) / 0.2);
+  --grid: rgb(var(--paper) / 0.035);
+  --fill-hot: rgb(var(--tint) / 0.72);
+
+  /* "red" names kept for brevity — they are the theme accent */
+  --red: rgb(var(--acc));
+  --red-hot: rgb(var(--acc-hot));
+  --red-deep: rgb(var(--acc-deep));
+  --red-dim: rgb(var(--acc) / 0.16);
+  --red-glow: 0 0 18px rgb(var(--acc-hot) / 0.45);
+  --hl-c: rgb(var(--hl));
+
+  --amber: rgb(var(--warn));
+  --cyan: rgb(var(--ok));
+
+  --st-active: var(--red-hot);
+  --st-queued: var(--white);
+  --st-paused: var(--amber);
+  --st-done: var(--cyan);
+
+  --font-ui: 'Rajdhani', 'Noto Sans JP', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+  --font-jp: 'Noto Sans JP', sans-serif;
+
+  --cut: 14px;
+  --rail: 84px;
+  --top: 64px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--red);
+  color: var(--white);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 1px solid var(--red-hot);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--edge-2);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--red);
+}
+
+/* ---------- typography helpers ---------- */
+
+.mono {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+.jp {
+  font-family: var(--font-jp);
+  font-weight: 500;
+}
+.caps {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.dim {
+  color: var(--ink-dim);
+}
+.faint {
+  color: var(--ink-faint);
+}
+.red {
+  color: var(--red-hot);
+}
+.label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+/* ---------- cut-corner frame: 1px edge that follows the diagonal ---------- */
+
+.cut {
+  --c: var(--cut);
+  --edge-c: var(--edge);
+  --fill-c: var(--fill);
+  position: relative;
+  isolation: isolate;
+  background: var(--edge-c);
+  clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, var(--c) 100%, 0 calc(100% - var(--c)));
+}
+.cut::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background: var(--fill-c);
+  clip-path: polygon(0 0, calc(100% - var(--c) + 0.4px) 0, 100% calc(var(--c) - 0.4px), 100% 100%, calc(var(--c) - 0.4px) 100%, 0 calc(100% - var(--c) + 0.4px));
+}
+
+/* Panels */
+.panel {
+  padding: 18px 20px 20px;
+  min-width: 0;
+}
+.panel > .panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -2px 0 14px;
+}
+.panel-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.panel-head .jp {
+  font-size: 11px;
+  color: var(--hl-c);
+  letter-spacing: 0.1em;
+}
+.panel-head .spacer {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--edge-2), transparent);
+}
+.panel::after {
+  /* red accent tick on the top-left edge */
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 46px;
+  height: 2px;
+  background: var(--red);
+  box-shadow: var(--red-glow);
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  --c: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 12.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--edge-2);
+  clip-path: polygon(0 0, calc(100% - var(--c)) 0, 100% var(--c), 100% 100%, var(--c) 100%, 0 calc(100% - var(--c)));
+  position: relative;
+  isolation: isolate;
+  transition: color 0.15s, background 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+.btn::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background: var(--bg-2);
+  clip-path: inherit;
+  transition: background 0.15s;
+}
+.btn:hover {
+  background: var(--red);
+}
+.btn:hover::before {
+  background: rgb(var(--tint));
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn.primary {
+  background: var(--red);
+  color: var(--white);
+}
+.btn.primary::before {
+  background: var(--red);
+}
+.btn.primary:hover::before {
+  background: var(--red-hot);
+}
+.btn.ghost {
+  background: transparent;
+  color: var(--ink-dim);
+}
+.btn.ghost::before {
+  background: transparent;
+}
+.btn.ghost:hover {
+  color: var(--ink);
+  background: var(--edge);
+}
+.btn.sm {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+  --c: 6px;
+}
+.btn.danger:hover {
+  background: var(--red-hot);
+  color: var(--white);
+}
+.btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--edge);
+  background: transparent;
+  cursor: pointer;
+  color: var(--ink-dim);
+  transition: 0.15s;
+}
+.icon-btn:hover {
+  color: var(--white);
+  border-color: var(--red);
+  background: var(--red-dim);
+}
+
+/* ---------- inputs ---------- */
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+.input,
+.textarea,
+.select {
+  width: 100%;
+  padding: 9px 12px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--edge);
+  border-left: 2px solid var(--red-deep);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.input:focus,
+.textarea:focus,
+.select:focus {
+  border-color: var(--edge-2);
+  border-left-color: var(--red-hot);
+  background: rgb(var(--tint) / 0.45);
+}
+.textarea {
+  resize: vertical;
+  min-height: 70px;
+  line-height: 1.5;
+}
+.select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--red-hot) 50%), linear-gradient(135deg, var(--red-hot) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 30px;
+}
+.select option {
+  background: var(--bg-2);
+}
+
+/* ---------- chips / tags ---------- */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid var(--edge-2);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.chip .dot {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+}
+.chip.st-active {
+  color: var(--st-active);
+  border-color: rgb(var(--acc-hot) / 0.5);
+  background: var(--red-dim);
+}
+.chip.st-queued {
+  color: var(--st-queued);
+}
+.chip.st-paused {
+  color: var(--st-paused);
+  border-color: rgb(var(--warn) / 0.4);
+}
+.chip.st-done {
+  color: var(--st-done);
+  border-color: rgb(var(--ok) / 0.35);
+}
+.chip.st-active .dot {
+  animation: blink 1.2s steps(2) infinite;
+}
+.chip.solid {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--white);
+}
+.tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-dim);
+  padding: 1px 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 1px solid var(--red-deep);
+}
+.prio {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border: 1px solid var(--edge-2);
+}
+.prio.p0 {
+  background: var(--red);
+  color: var(--white);
+  border-color: var(--red);
+}
+.prio.p1 {
+  color: var(--red-hot);
+  border-color: rgb(var(--acc-hot) / 0.5);
+}
+.prio.p2 {
+  color: var(--ink-2);
+}
+.prio.p3 {
+  color: var(--ink-faint);
+}
+
+/* ---------- misc ---------- */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hr {
+  height: 1px;
+  background: var(--edge);
+  margin: 14px 0;
+}
+.empty {
+  padding: 26px 10px;
+  text-align: center;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  border: 1px dashed var(--edge);
+}
+kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border: 1px solid var(--edge-2);
+  border-bottom-width: 2px;
+  color: var(--ink-2);
+}

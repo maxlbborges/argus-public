@@ -1,0 +1,66 @@
+import type { Priority, Project, ProjectStatus } from '../shared/types.ts';
+
+export const STATUS_ORDER: ProjectStatus[] = ['active', 'queued', 'paused', 'done'];
+export const STATUS_JP: Record<ProjectStatus, string> = { active: '稼働', queued: '待機', paused: '保留', done: '完了' };
+export const PRIO_WEIGHT: Record<Priority, number> = { p0: 0, p1: 1, p2: 2, p3: 3 };
+export const PRIO_LABEL: Record<Priority, string> = { p0: 'CRITICAL', p1: 'HIGH', p2: 'NORMAL', p3: 'LOW' };
+
+export function ago(iso?: string): string {
+  if (!iso) return '—';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '—';
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 0) return 'now';
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h}h`;
+  const d = Math.round(h / 24);
+  if (d < 60) return `${d}d`;
+  const mo = Math.round(d / 30);
+  if (mo < 24) return `${mo}mo`;
+  return `${Math.round(mo / 12)}y`;
+}
+
+export function stamp(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** FNV-1a → stable small hash for sigils and IDs. */
+export function hash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+export const hexId = (s: string, len = 6) => hash(s).toString(16).toUpperCase().padStart(8, '0').slice(0, len);
+
+export function progress(p: Project): { done: number; total: number; pct: number } {
+  const total = p.tasks.length;
+  const done = p.tasks.filter((t) => t.status === 'done').length;
+  return { done, total, pct: total ? done / total : p.status === 'done' ? 1 : 0 };
+}
+
+export function normPath(p?: string): string {
+  if (!p) return '';
+  return p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
+export function fuzzy(query: string, target: string): number {
+  const q = query.toLowerCase().trim();
+  const t = target.toLowerCase();
+  if (!q) return 1;
+  if (t.includes(q)) return 2 + (t.startsWith(q) ? 1 : 0);
+  let i = 0;
+  for (const ch of t) if (ch === q[i]) i++;
+  return i === q.length ? 1 : 0;
+}
+
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
