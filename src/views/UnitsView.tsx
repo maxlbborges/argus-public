@@ -43,7 +43,15 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
           </div>
         </div>
       </div>
-      {l?.status === 'working' && <div className="ucard-live mono ellipsis">⚡ {l.lastAction ?? l.description}</div>}
+      {l?.status === 'working' ? (
+        <div className="ucard-live ellipsis">
+          <b>Now:</b> {l.description} <span className="mono">· {l.lastAction ?? 'working'}</span>
+        </div>
+      ) : (l || (u as AgentUnit).lastTask) ? (
+        <div className="ucard-last ellipsis">
+          <b>Last:</b> {l?.description ?? (u as AgentUnit).lastTask!.description} <span className="mono">· {ago(l?.lastAt ?? (u as AgentUnit).lastTask!.at)} ago</span>
+        </div>
+      ) : null}
       {rl && <div className="ucard-live mono ellipsis">⚡ used {ago(rl.at)} ago{rl.where ? ` · ${rl.where.replace(/\\/g, '/').split('/').filter(Boolean).pop()}` : ''}</div>}
       <p className="ucard-desc">{u.description || <span className="faint">No tale told of this one.</span>}</p>
       {u.tools && u.tools.length > 0 && (

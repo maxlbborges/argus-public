@@ -385,23 +385,36 @@ function withUsage<T extends { name: string; owner?: string; scope: string; usag
 }
 
 /**
- * Credit generic launches to heroes: a run launched as e.g. "general-purpose" whose description names a hero
- * as a whole word ("Themis runs the test suite") counts for that hero, preferring project-scoped heroes.
- * Same rule as heroForLive() in the UI.
+ * Credit runs to heroes and remember each hero's latest task.
+ * A run launched as a hero's own type ("themis") is already counted by withUsage(). A run launched as a generic
+ * agent (e.g. "general-purpose") whose description names a hero as a whole word ("Themis runs the test suite")
+ * counts for that hero, preferring project-scoped heroes. Same rule as heroForLive() in the UI.
+ * Either way, the newest matching run's description becomes the hero's `lastTask`.
  */
-function creditNamedRuns<T extends { name: string; scope: string; usage?: { count: number; last?: string } }>(
+function creditNamedRuns<T extends { name: string; scope: string; usage?: { count: number; last?: string }; lastTask?: { description: string; at: string } }>(
   items: T[],
   runs: { agentType: string; description: string; at: string }[],
 ): T[] {
-  const known = new Set(items.map((i) => i.name.toLowerCase()));
+  const byName = new Map(items.map((i) => [i.name.toLowerCase(), i]));
   const extra = new Map<T, { count: number; last?: string }>();
+  const lastTask = new Map<T, { description: string; at: string }>();
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const matchers = items.filter((i) => i.name.length >= 3).map((i) => ({ i, re: new RegExp(`\\b${esc(i.name.toLowerCase())}\\b`) }));
+  const remember = (i: T, r: { description: string; at: string }) => {
+    if (!r.description) return;
+    const prev = lastTask.get(i);
+    if (!prev || r.at > prev.at) lastTask.set(i, { description: r.description, at: r.at });
+  };
   for (const r of runs) {
-    if (known.has(r.agentType.toLowerCase())) continue; // already counted under its own name
+    const own = byName.get(r.agentType.toLowerCase());
+    if (own) {
+      remember(own, r); // already counted under its own name
+      continue;
+    }
     const desc = r.description.toLowerCase();
     const hit = matchers.filter((m) => m.re.test(desc)).sort((a, b) => (a.i.scope === 'project' ? 0 : 1) - (b.i.scope === 'project' ? 0 : 1))[0];
     if (!hit) continue;
+    remember(hit.i, r);
     const cur = extra.get(hit.i) ?? { count: 0 };
     cur.count++;
     if (!cur.last || r.at > cur.last) cur.last = r.at;
@@ -409,9 +422,11 @@ function creditNamedRuns<T extends { name: string; scope: string; usage?: { coun
   }
   return items.map((i) => {
     const e = extra.get(i);
-    if (!e) return i;
+    const t = lastTask.get(i);
+    if (!e && !t) return i;
     const base = i.usage ?? { count: 0 };
-    return { ...i, usage: { count: base.count + e.count, last: [base.last, e.last].filter(Boolean).sort().pop() } };
+    const usage = e ? { count: base.count + e.count, last: [base.last, e.last].filter(Boolean).sort().pop() } : i.usage;
+    return { ...i, usage, ...(t ? { lastTask: t } : {}) };
   });
 }
 

@@ -80,11 +80,16 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
                     {working && <span className="live-dot" aria-hidden />}
                     {h.name}
                   </span>
-                  {l && (
+                  {working ? (
                     <span className="crew-doing ellipsis">
-                      {working ? l.lastAction ?? l.description : `returned ${ago(l.lastAt)} ago · ${l.description}`}
+                      {l.description}
+                      {l.lastAction && <span className="dim"> · {l.lastAction}</span>}
                     </span>
-                  )}
+                  ) : l ? (
+                    <span className="crew-doing ellipsis">Last: {l.description} · returned {ago(l.lastAt)} ago</span>
+                  ) : h.lastTask ? (
+                    <span className="crew-doing ellipsis">Last: {h.lastTask.description} · {ago(h.lastTask.at)} ago</span>
+                  ) : null}
                 </span>
                 <span className="crew-use mono">
                   {working ? <b>IN ACTION · {since(l.startedAt)}</b> : h.usage ? `${h.usage.count}× · ${ago(h.usage.last)}` : 'not yet summoned'}
