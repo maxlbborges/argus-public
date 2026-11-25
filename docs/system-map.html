@@ -258,7 +258,9 @@ footer { color: var(--ink-dim); font-size: 15px; }
           <tr><td>Labor</td><td>A project</td></tr>
           <tr><td>Trial</td><td>A task inside a project</td></tr>
           <tr><td>Hero</td><td>A Claude agent</td></tr>
-          <tr><td>Company</td><td>The heroes that belong to one labor: the agents in its <code>.claude/agents/</code> folder</td></tr>
+          <tr><td>Guild</td><td>Your heroes who serve every labor, each with a function (Tests, Forge, Infrastructure)</td></tr>
+          <tr><td>Company</td><td>The heroes employed on one labor right now or in the past day</td></tr>
+          <tr><td>Petition</td><td>A request from Claude or a hero for your review or approval</td></tr>
           <tr><td>Relic</td><td>A Claude skill</td></tr>
           <tr><td>Archon</td><td>You. Your name sits at the centre of the map</td></tr>
           <tr><td>Claim</td><td>Start tracking a repo Argus found</td></tr>
@@ -272,15 +274,16 @@ footer { color: var(--ink-dim); font-size: 15px; }
   </section>
 
   <section class="col">
-    <h2>Giving a labor a company <span class="gr">ἑταιρεία</span></h2>
-    <p>A hero joins a labor when its agent file sits inside that project: <code>&lt;project&gt;/.claude/agents/&lt;name&gt;.md</code>. Argus matches it to the labor by the labor's name or its folder name, so the labor needs a local path. Example App's company, for example:</p>
+    <h2>The guild and its companies <span class="gr">ἑταιρεία</span></h2>
+    <p>Your heroes live in <code>~/.claude/agents/</code> and serve every project; none of them is committed to a project's repo. Argus keeps the <b>guild</b> (who they are and the function each fills) in its own settings, editable in the Forge.</p>
+    <p>A hero joins a labor's <b>company</b> while it is employed there: working on it now, just back from it, or its last task was there in the past day. Argus matches each run to a labor by the labor named in the task (&ldquo;Themis checks <b>Example App</b> lint&hellip;&rdquo;), or else by the folder the Claude session was in. On the map the hero stands beside that labor; idle guild heroes wait on the outer ring.</p>
     <div class="tbl">
       <table>
-        <thead><tr><th>Hero</th><th>Role</th></tr></thead>
+        <thead><tr><th>Hero</th><th>Function</th></tr></thead>
         <tbody>
           <tr><td>Themis</td><td>Tests. Runs every suite, writes missing tests, proves a fix with a failing test first.</td></tr>
-          <tr><td>Hephaestus</td><td>The smith. Builds features and fixes in the web app, domain logic and migrations.</td></tr>
-          <tr><td>Atlas</td><td>SRE. CI, local and hosted Supabase, Vercel, email, DNS, secrets, backups. Asks before touching anything hosted.</td></tr>
+          <tr><td>Hephaestus</td><td>Forge. Builds features and fixes, test-first, following each project's own rules.</td></tr>
+          <tr><td>Atlas</td><td>Infrastructure. CI, hosting, databases, email, DNS, secrets, backups. Asks before touching anything hosted, and files a petition in Argus when it needs your leave.</td></tr>
         </tbody>
       </table>
     </div>
