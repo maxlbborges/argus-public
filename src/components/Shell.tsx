@@ -28,7 +28,8 @@ export function Rail() {
   const counts = useMemo(() => {
     const active = state?.projects.filter((p) => p.status === 'active').length ?? 0;
     const working = live.filter((l) => l.status === 'working').length;
-    return { operations: active, agents: working, skills: liveByRelic.size } as Partial<Record<View, number>>;
+    const petitions = state?.petitions.filter((p) => p.status === 'pending').length ?? 0;
+    return { command: petitions, operations: active, agents: working, skills: liveByRelic.size } as Partial<Record<View, number>>;
   }, [state, live, liveByRelic]);
   return (
     <nav className="rail">
@@ -42,7 +43,7 @@ export function Rail() {
             <n.icon size={20} />
             <span className="rail-label">{n.label}</span>
             <span className="rail-gr gr">{n.gr}</span>
-            {counts[n.id] ? <span className={cx('rail-badge mono', (n.id === 'agents' || n.id === 'skills' || (n.id === 'operations' && liveByLabor.size > 0)) && 'live')} title={n.id === 'agents' ? 'heroes in action' : n.id === 'skills' ? 'relics in use' : n.id === 'operations' && liveByLabor.size ? `${liveByLabor.size} labor(s) with a live Claude session` : undefined}>{counts[n.id]}</span> : null}
+            {counts[n.id] ? <span className={cx('rail-badge mono', (n.id === 'command' || n.id === 'agents' || n.id === 'skills' || (n.id === 'operations' && liveByLabor.size > 0)) && 'live')} title={n.id === 'command' ? 'petitions awaiting you' : n.id === 'agents' ? 'heroes in action' : n.id === 'skills' ? 'relics in use' : n.id === 'operations' && liveByLabor.size ? `${liveByLabor.size} labor(s) with a live Claude session` : undefined}>{counts[n.id]}</span> : null}
           </button>
         ))}
       </div>
@@ -74,6 +75,19 @@ function Clock() {
         {now.toLocaleDateString(undefined, { weekday: 'short' })} · {olympiadLabel(now)} · {p(now.getDate())}.{p(now.getMonth() + 1)}
       </div>
     </div>
+  );
+}
+
+/** Pending petitions, always visible in the top bar; click to go to the Agora where they wait. */
+function PetitionBell() {
+  const { state, setView } = useStore();
+  const n = state?.petitions.filter((p) => p.status === 'pending').length ?? 0;
+  if (!n) return null;
+  return (
+    <button className="petition-bell" onClick={() => setView('command')} title="Petitions awaiting your judgment">
+      <span className="live-dot" aria-hidden />
+      {n} {n === 1 ? 'petition' : 'petitions'}
+    </button>
   );
 }
 
@@ -122,6 +136,7 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
         <button className={cx('icon-btn', busy && 'spinning')} onClick={() => void rescanAll()} title="Full survey: rescan folders, heroes, relics and GitHub">
           <IconRefresh size={16} />
         </button>
+        <PetitionBell />
         <ThemeSwitch />
         <div className={cx('uplink', online ? 'ok' : 'down')}>
           <span className="dot" />

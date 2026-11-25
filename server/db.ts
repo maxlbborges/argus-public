@@ -32,6 +32,7 @@ function emptyDb(): DbShape {
     manualAgents: [],
     manualSkills: [],
     ignoredPaths: [],
+    petitions: [],
   };
 }
 

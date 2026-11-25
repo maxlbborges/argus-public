@@ -69,9 +69,31 @@ export interface Config {
 export interface ActivityEvent {
   id: string;
   at: string;
-  kind: 'project' | 'task' | 'scan' | 'system' | 'agent' | 'skill';
+  kind: 'project' | 'task' | 'scan' | 'system' | 'agent' | 'skill' | 'petition';
   message: string;
   projectId?: string;
+}
+
+/**
+ * A petition to the Archon: something Claude or a hero needs you to look at or approve
+ * (review these PRs, may I apply this migration to the hosted project, …).
+ */
+export interface Petition {
+  id: string;
+  /** review: "please look at this"; approval: "may I do this?"; tidings: "for your information". */
+  kind: 'review' | 'approval' | 'tidings';
+  title: string;
+  body?: string;
+  /** Who is asking, e.g. "Claude" or "atlas". */
+  from: string;
+  /** The labor it concerns (project id), when it could be matched. */
+  projectId?: string;
+  links: { label: string; url: string }[];
+  status: 'pending' | 'granted' | 'denied';
+  createdAt: string;
+  decidedAt?: string;
+  /** Your answer, if you wrote one. */
+  note?: string;
 }
 
 export interface ManualUnit {
@@ -92,6 +114,7 @@ export interface DbShape {
   manualSkills: ManualUnit[];
   /** Paths of discovered repos the Archon chose to hide. */
   ignoredPaths: string[];
+  petitions: Petition[];
 }
 
 export interface GitInfo {
@@ -200,6 +223,8 @@ export interface LiveState {
   agents: LiveAgent[];
   sessions: LiveSession[];
   relics: LiveRelic[];
+  /** Changes whenever a petition is filed or judged, so the UI knows to reload. */
+  petitionsStamp?: string;
 }
 
 export interface GithubRepo {
@@ -261,5 +286,6 @@ export interface StatePayload {
   manualAgents: ManualUnit[];
   manualSkills: ManualUnit[];
   ignoredPaths: string[];
+  petitions: Petition[];
   system: SystemInfo;
 }

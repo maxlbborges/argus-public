@@ -951,3 +951,28 @@
 .ucard-live b, .ucard-last b { font-family: var(--font-display); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-dim); margin-right: 4px; }
 .ucard-live b { color: var(--hl-c); }
 .ucard-live .mono, .ucard-last .mono { font-size: 11px; color: var(--ink-dim); }
+
+/* ---------- petitions to Terra ---------- */
+.petitions.waiting { --edge-c: rgb(var(--hl) / 0.55); box-shadow: 0 0 30px rgb(var(--hl) / 0.08); }
+.petitions .panel-head .btn { margin-left: 8px; }
+.petition-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 12px; }
+.petition { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border: 1px solid var(--edge); border-left: 3px solid var(--hl-c); background: rgb(var(--hl) / 0.05); min-width: 0; }
+.petition.approval { border-left-color: var(--red-hot); }
+.petition-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.petition-head .label { color: var(--hl-c); }
+.petition-from { font-style: italic; color: var(--ink-2); }
+.petition-labor { border: 0; background: transparent; padding: 0; cursor: pointer; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.12em; }
+.petition-title { margin: 0; font-family: var(--font-display); font-size: 17px; letter-spacing: 0.04em; line-height: 1.25; }
+.petition-body { margin: 0; font-size: 15.5px; color: var(--ink-2); white-space: pre-line; }
+.petition-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.petition-links .btn { text-decoration: none; }
+.petition-actions { display: flex; gap: 8px; align-items: center; margin-top: 2px; }
+.petition-actions .input { flex: 1; min-width: 0; height: 28px; padding: 4px 10px; font-size: 12px; }
+.judged { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px dashed var(--edge); display: grid; gap: 4px; }
+.judged-item { display: flex; align-items: center; gap: 10px; font-size: 14.5px; min-width: 0; }
+.judged-item .ok { color: var(--cyan); }
+.petitions-history { justify-self: start; }
+.petition-bell { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid rgb(var(--hl) / 0.6); border-radius: 15px; background: rgb(var(--hl) / 0.12); color: var(--hl-c); font-family: var(--font-display); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+.petition-bell:hover { background: rgb(var(--hl) / 0.22); }
+.toast.warn { --edge-c: rgb(var(--hl) / 0.6); border-left-color: var(--hl-c); }
+.toast.warn .toast-title { color: var(--hl-c); }

@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import express, { type Request, type Response, type NextFunction } from 'express';
-import { THEME_IDS, type Config, type ManualUnit, type Priority, type Project, type ProjectStatus, type StatePayload, type SystemInfo, type Task, type TaskStatus } from '../shared/types.ts';
+import { THEME_IDS, type Config, type ManualUnit, type Petition, type Priority, type Project, type ProjectStatus, type StatePayload, type SystemInfo, type Task, type TaskStatus } from '../shared/types.ts';
 import { DB_FILE, getDb, log, mutate } from './db.ts';
 import { discoverProjects, probePath } from './scan.ts';
 import { CLAUDE_DIR, scanUnits } from './claude.ts';
@@ -109,6 +109,7 @@ app.get(
       manualAgents: db.manualAgents,
       manualSkills: db.manualSkills,
       ignoredPaths: db.ignoredPaths,
+      petitions: db.petitions,
       system: systemInfo(),
     };
     res.json(payload);
@@ -479,7 +480,13 @@ app.delete(
   }),
 );
 
-app.get('/api/live', wrap(async (_req, res) => res.json(await live())));
+app.get(
+  '/api/live',
+  wrap(async (_req, res) => {
+    const ps = getDb().petitions;
+    res.json({ ...(await live()), petitionsStamp: `${ps.length}:${ps[0]?.id ?? ''}:${ps.filter((p) => p.status === 'pending').length}:${ps[0]?.decidedAt ?? ''}` });
+  }),
+);
 
 app.get('/api/telemetry', wrap(async (req, res) => res.json(await telemetry(req.query.refresh === '1'))));
 
@@ -491,6 +498,82 @@ app.get(
     const gh = await github(req.query.refresh === '1');
     const tracked = new Map(getDb().projects.filter((p) => p.repo).map((p) => [p.repo!.toLowerCase(), p.id]));
     res.json({ ...gh, repos: gh.repos.map((r) => ({ ...r, trackedBy: tracked.get(r.fullName.toLowerCase()) })) });
+  }),
+);
+
+// ---------- routes: petitions to the Archon ----------
+
+/** Find the labor a petition is about: by id, codename, name, or a path inside its folder. */
+function laborFor(ref: string): Project | undefined {
+  const r = ref.trim().toLowerCase();
+  if (!r) return undefined;
+  const projects = getDb().projects;
+  const direct = projects.find((p) => p.id.toLowerCase() === r || p.codename.toLowerCase() === r || p.name.toLowerCase() === r);
+  if (direct) return direct;
+  const key = pathKey(ref);
+  return projects.find((p) => p.path && (key === pathKey(p.path) || key.startsWith(pathKey(p.path) + '/')));
+}
+
+app.post(
+  '/api/petitions',
+  wrap((req, res) => {
+    const b = req.body ?? {};
+    const title = text(b.title, 200);
+    if (!title) throw new HttpError(400, 'title is required');
+    const links = (Array.isArray(b.links) ? b.links : [])
+      .map((l: unknown) => (typeof l === 'string' ? { label: l, url: l } : (l as { label?: unknown; url?: unknown })))
+      .map((l: { label?: unknown; url?: unknown }) => ({ label: text(l.label, 80) || text(l.url, 200), url: text(l.url, 500) }))
+      .filter((l: { url: string }) => /^https?:\/\//.test(l.url))
+      .slice(0, 10);
+    const petition: Petition = {
+      id: uid('pet_'),
+      kind: pick(b.kind, ['review', 'approval', 'tidings'], 'review'),
+      title,
+      body: text(b.body, 2000) || undefined,
+      from: text(b.from, 40) || 'Claude',
+      projectId: laborFor(text(b.labor, 500))?.id,
+      links,
+      status: 'pending',
+      createdAt: nowIso(),
+    };
+    mutate((db) => {
+      db.petitions.unshift(petition);
+      if (db.petitions.length > 200) db.petitions.length = 200;
+      log('petition', `${petition.from} petitions the Archon: ${petition.title}`, petition.projectId);
+    });
+    res.status(201).json(petition);
+  }),
+);
+
+app.patch(
+  '/api/petitions/:id',
+  wrap((req, res) => {
+    const p = getDb().petitions.find((x) => x.id === req.params.id);
+    if (!p) throw new HttpError(404, 'Petition not found');
+    const b = req.body ?? {};
+    mutate(() => {
+      if ('note' in b) p.note = text(b.note, 1000) || undefined;
+      if ('status' in b) {
+        const next = pick(b.status, ['pending', 'granted', 'denied'], p.status);
+        if (next !== p.status) {
+          p.status = next;
+          p.decidedAt = next === 'pending' ? undefined : nowIso();
+          const verb = next === 'granted' ? (p.kind === 'approval' ? 'granted' : 'answered') : next === 'denied' ? (p.kind === 'approval' ? 'denied' : 'set aside') : 'reopened';
+          log('petition', `The Archon ${verb}: ${p.title}`, p.projectId);
+        }
+      }
+    });
+    res.json(p);
+  }),
+);
+
+app.delete(
+  '/api/petitions/:id',
+  wrap((req, res) => {
+    mutate((db) => {
+      db.petitions = db.petitions.filter((x) => x.id !== req.params.id);
+    });
+    res.status(204).end();
   }),
 );
 

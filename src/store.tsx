@@ -64,6 +64,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [liveSessions, setLiveSessions] = useState<LiveSession[]>([]);
   const [liveRelics, setLiveRelics] = useState<LiveRelic[]>([]);
   const workingIds = useRef<Set<string>>(new Set());
+  const petitionsStamp = useRef<string | undefined>(undefined);
+  const seenPetitions = useRef<Set<string> | null>(null);
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState({ units: false, discovered: false, github: false });
   const [view, setViewRaw] = useState<View>(() => (location.hash.slice(1) as View) || 'command');
@@ -190,8 +192,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let stop = false;
     const tick = async () => {
       try {
-        const { agents: list, sessions, relics } = await api.live();
+        const { agents: list, sessions, relics, petitionsStamp: pStamp } = await api.live();
         if (stop) return;
+        if (pStamp !== undefined && petitionsStamp.current !== undefined && pStamp !== petitionsStamp.current) void refreshState();
+        petitionsStamp.current = pStamp;
         setLive(list);
         setLiveSessions(sessions);
         setLiveRelics(relics);
@@ -215,7 +219,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       stop = true;
       clearInterval(t);
     };
-  }, []);
+  }, [refreshState]);
+
+  // A toast for every new petition that arrives while ARGUS is open (not for the ones already there on load).
+  useEffect(() => {
+    if (!state) return;
+    const ids = new Set(state.petitions.map((p) => p.id));
+    if (seenPetitions.current) {
+      for (const p of state.petitions) {
+        if (p.status === 'pending' && !seenPetitions.current.has(p.id)) toast({ title: `PETITION FROM ${p.from.toUpperCase()}`, body: p.title, tone: 'warn' });
+      }
+    }
+    seenPetitions.current = ids;
+  }, [state, toast]);
 
   const liveByHero = useMemo(() => {
     const m = new Map<string, LiveAgent>();

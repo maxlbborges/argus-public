@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AgentUnit, Project } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { Topology } from '../components/Topology.tsx';
+import { Petitions } from '../components/Petitions.tsx';
 import { Meter, Panel, Prio, Sigil, StatusChip, TaskBox } from '../components/bits.tsx';
 import { ago, cx, heroForLive, normPath, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
 import { api } from '../api.ts';
@@ -201,6 +202,7 @@ export function CommandView() {
 
   return (
     <div className="view command rise">
+      <Petitions />
       <div className="stats">
         <Stat label="Labors under way" gr="ἐν ἔργῳ" value={stats.active.length} sub={`${projects.length} in the archive`} meter={stats.active.length / total} />
         <Stat

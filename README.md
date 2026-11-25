@@ -61,7 +61,30 @@ npm start            # API + built UI together on http://localhost:7077
 | Survey | A full rescan of every source |
 | Summoned | Used in the last 7 days |
 
-## Where the data comes from
+## Petitions to Terra
+
+When Claude or a hero needs something from you (a review, or leave to do something risky), it files a **petition**.
+Pending petitions sit at the top of the Agora, with a pill in the top bar and a toast when one arrives. You answer
+each one (**Grant / Deny**, **Reviewed / Set aside**, or **Seen**), optionally with a note, and it goes into the
+Chronicle.
+
+Filing one is a single request to the local API:
+
+```bash
+curl -s -X POST http://127.0.0.1:7077/api/petitions -H 'Content-Type: application/json' -d '{
+  "kind": "review",
+  "from": "atlas",
+  "labor": "~/Projects/example-app",
+  "title": "May I apply the new migration to the hosted project?",
+  "body": "What will change and how to undo it.",
+  "links": [{ "label": "PR #3", "url": "https://github.com/you/repo/pull/3" }]
+}'
+```
+
+`kind` is `review` (please look), `approval` (may I?) or `tidings` (for your information). `labor` can be a labor's
+id, codename, name, or any path inside its folder.
+
+
 
 | Source | How |
 | --- | --- |

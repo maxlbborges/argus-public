@@ -4,7 +4,7 @@ import { useStore } from '../store.tsx';
 import { Panel } from '../components/bits.tsx';
 import { cx, stamp } from '../lib.ts';
 
-const KINDS: (ActivityEvent['kind'] | 'all')[] = ['all', 'project', 'task', 'agent', 'skill', 'scan', 'system'];
+const KINDS: (ActivityEvent['kind'] | 'all')[] = ['all', 'petition', 'project', 'task', 'agent', 'skill', 'scan', 'system'];
 
 export function LogView() {
   const { state, openProject } = useStore();
