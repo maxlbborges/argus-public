@@ -16,17 +16,35 @@ const CHECK_LABEL: Record<PrChecks['state'], string> = {
   pass: 'all checks pass',
   fail: 'checks failing',
   pending: 'checks running',
-  none: 'no CI checks on this PR',
+  none: 'no CI on this PR',
   unknown: "couldn't read checks",
 };
 
-/** Why the grant button is closed, or undefined when every linked PR's CI is green. */
-function gateReason(checks: PrChecks[] | undefined, hasPr: boolean): string | undefined {
+/** One PR's state in words, with gh's error when its checks couldn't be read. */
+const checkLabel = (c: PrChecks) => (c.state === 'unknown' && c.error ? `${CHECK_LABEL.unknown}: ${c.error}` : CHECK_LABEL[c.state]);
+
+/** Why the grant button is closed, or undefined when every linked PR's CI is green. `reqError`: the checks request itself failed. */
+function gateReason(checks: PrChecks[] | undefined, hasPr: boolean, reqError: string | undefined): string | undefined {
   if (!hasPr) return undefined;
-  if (!checks) return 'Reading CI checks…';
-  const bad = checks.find((c) => c.state !== 'pass');
-  return bad ? `CI must pass first: ${CHECK_LABEL[bad.state]}` : undefined;
+  if (!checks) return reqError ? "CI must pass first: couldn't reach CI checks" : 'Reading CI checks…';
+  const bad = checks.find((c) => c.state === 'fail') ?? checks.find((c) => c.state !== 'pass');
+  return bad ? `CI must pass first: ${checkLabel(bad)}` : undefined;
 }
+
+/** Why a held petition is held, worst first: failing, unreadable, no CI, running, or not read yet. */
+type HoldWhy = 'fail' | 'unknown' | 'none' | 'pending' | 'reading';
+function holdWhy(checks: PrChecks[] | undefined, reqError: string | undefined): HoldWhy {
+  if (!checks || !checks.length) return reqError ? 'unknown' : 'reading';
+  for (const s of ['fail', 'unknown', 'none', 'pending'] as const) if (checks.some((c) => c.state === s)) return s;
+  return 'pending';
+}
+const HOLD_LABEL: Record<HoldWhy, (n: number) => string> = {
+  fail: (n) => `${n} with failing CI`,
+  unknown: (n) => `${n} couldn't read checks`,
+  none: (n) => `${n} with no CI on the PR`,
+  pending: (n) => `${n} with checks running`,
+  reading: (n) => `${n} reading CI`,
+};
 
 const FAILED = (bucket: string) => bucket === 'fail' || bucket === 'cancel';
 const MARK: Record<string, string> = { pass: '✓', fail: '✕', cancel: '✕', pending: '…', skipping: '·' };
@@ -54,7 +72,7 @@ function Checks({ list }: { list: PrChecks[] }) {
         return (
           <div key={c.url} className={cx('pr-check', c.state)}>
             <span className="pr-check-state mono">
-              {c.state === 'pass' ? '✓' : c.state === 'fail' ? '✕' : c.state === 'pending' ? '…' : '!'} {CHECK_LABEL[c.state]}
+              {c.state === 'pass' ? '✓' : c.state === 'fail' ? '✕' : c.state === 'pending' ? '…' : '!'} {checkLabel(c)}
               {c.state === 'fail' && ` · ${failed.length} failed`}
               {c.state === 'pending' && ` · ${running.length} running`}
             </span>
@@ -68,7 +86,7 @@ function Checks({ list }: { list: PrChecks[] }) {
                 <div className="pr-check-quiet-list">{quiet.map(item)}</div>
               </details>
             )}
-            {c.error && <span className="mono dim">{c.error}</span>}
+            {c.error && c.state !== 'unknown' && <span className="mono dim">{c.error}</span>}
           </div>
         );
       })}
@@ -77,13 +95,13 @@ function Checks({ list }: { list: PrChecks[] }) {
 }
 
 function PetitionCard({ p, checks, held }: { p: Petition; checks?: PrChecks[]; held?: boolean }) {
-  const { state, act, openProject } = useStore();
+  const { state, act, openProject, petitionChecksError } = useStore();
   const [note, setNote] = useState('');
   const labor = state?.projects.find((x) => x.id === p.projectId);
   const k = KIND[p.kind];
   const judge = (status: Petition['status']) => void act(() => api.judgePetition(p.id, { status, ...(note.trim() ? { note } : {}) }));
   const hasPr = p.links.some((l) => isPrLink(l.url));
-  const blocked = gateReason(checks, hasPr);
+  const blocked = gateReason(checks, hasPr, petitionChecksError);
   // when CI has failed, denying is the likely answer: it becomes the primary action (grant stays closed, with its reason)
   const failing = !!checks?.some((c) => c.state === 'fail');
   return (
@@ -127,9 +145,18 @@ function PetitionCard({ p, checks, held }: { p: Petition; checks?: PrChecks[]; h
 
 /** Petitions to Terra: what Claude and the heroes need from the Archon. Shown at the top of the Agora while any wait. */
 export function Petitions() {
-  const { state, act, petitionChecks: checks, reviewPetitions: pending, heldPetitions: held } = useStore();
+  const { state, act, petitionChecks: checks, petitionChecksError, reviewPetitions: pending, heldPetitions: held } = useStore();
   const [showJudged, setShowJudged] = useState(false);
   const [showHeld, setShowHeld] = useState(false);
+  // why the held ones wait, worst first, e.g. "1 with failing CI · 1 with no CI on the PR"
+  const why = held.map((p) => holdWhy(checks[p.id], petitionChecksError));
+  const heldSummary = (['fail', 'unknown', 'none', 'pending', 'reading'] as const)
+    .map((w) => ({ w, n: why.filter((x) => x === w).length }))
+    .filter((x) => x.n)
+    .map((x) => HOLD_LABEL[x.w](x.n))
+    .join(' · ');
+  // no CI, or CI that can't be read, never turns green by itself: don't let it sit quietly in a closed tray
+  const heldWarn = why.some((w) => w === 'none' || w === 'unknown');
   const all = state?.petitions ?? [];
   const judged = all.filter((p) => p.status !== 'pending').slice(0, 6);
   if (!pending.length && !held.length && !showJudged) {
@@ -164,20 +191,18 @@ export function Petitions() {
         ))}
         {pending.length === 0 && <div className="empty">NO PETITIONS AWAIT YOU</div>}
       </div>
+      {petitionChecksError && (pending.some((p) => p.links.some((l) => isPrLink(l.url))) || held.length > 0) && (
+        <div className="petition-ci-down mono">! couldn&apos;t reach CI checks · {petitionChecksError} · retrying every 30s</div>
+      )}
       {held.length > 0 && (
         <div className={cx('held-tray', showHeld && 'open')}>
-          <button className="held-head" onClick={() => setShowHeld((v) => !v)} aria-expanded={showHeld}>
+          <button className={cx('held-head', heldWarn && 'warn')} onClick={() => setShowHeld((v) => !v)} aria-expanded={showHeld}>
             <span className="held-caret mono" aria-hidden>{showHeld ? '▾' : '▸'}</span>
             <span className="label">Held at the gate</span>
             <span className="gr">πύλη</span>
             <span className="mono dim">({held.length})</span>
             <span className="grow" />
-            <span className="mono dim held-why">
-              {(() => {
-                const n = held.filter((p) => checks[p.id]?.some((c) => c.state === 'fail')).length;
-                return n ? `${n} with failing CI` : 'waiting for CI to turn green';
-              })()}
-            </span>
+            <span className="mono held-why">{heldSummary}</span>
           </button>
           {showHeld && (
             <div className="petition-list">

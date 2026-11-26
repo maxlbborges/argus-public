@@ -8,7 +8,8 @@ import { discoverProjects, probePath } from './scan.ts';
 import { CLAUDE_DIR, scanUnits } from './claude.ts';
 import { readTelemetry } from './telemetry.ts';
 import { readLive } from './live.ts';
-import { isPrUrl, prChecks } from './checks.ts';
+import { prChecks } from './checks.ts';
+import { prLinks } from '../shared/github.ts';
 import { fetchGithub } from './github.ts';
 import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
 
@@ -566,7 +567,7 @@ app.get(
     const fresh = req.query.refresh === '1';
     const pending = getDb().petitions.filter((p) => p.status === 'pending');
     const entries = await Promise.all(
-      pending.map(async (p) => [p.id, await Promise.all(p.links.filter((l) => isPrUrl(l.url)).map((l) => prChecks(l.url, fresh)))] as const),
+      pending.map(async (p) => [p.id, await Promise.all(prLinks(p.links).map((l) => prChecks(l.url, fresh)))] as const),
     );
     res.json(Object.fromEntries(entries.filter(([, list]) => list.length)));
   }),
@@ -580,7 +581,8 @@ app.patch(
     const b = req.body ?? {};
     // An approval in ARGUS never replaces CI: a petition about a pull request can only be granted once every check passes.
     if (b.status === 'granted' && p.status !== 'granted') {
-      for (const l of p.links.filter((x) => isPrUrl(x.url))) {
+      // every link that is a PR in any form (www., http, casing, /files…), read at its canonical URL
+      for (const l of prLinks(p.links)) {
         const c = await prChecks(l.url, true);
         if (c.state !== 'pass') {
           const why =

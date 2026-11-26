@@ -190,5 +190,5 @@ export function isEcho(unitId: string): boolean {
   return unitId.startsWith('echo:');
 }
 
-/** A GitHub pull request link: petitions that carry one are gated on its CI. */
-export const isPrLink = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url);
+/** A GitHub pull request link in any form: petitions that carry one are gated on its CI. Same matcher as the server. */
+export { isPrUrl as isPrLink } from '../shared/github.ts';

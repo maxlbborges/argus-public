@@ -54,6 +54,8 @@ interface Store {
   employment: Map<string, Employment>;
   /** Pending petition id → CI of each pull request it links (polled while any wait). */
   petitionChecks: Record<string, PrChecks[]>;
+  /** Set when the checks request itself failed (API down, server error): no card should keep saying "reading…". */
+  petitionChecksError?: string;
   /** Pending petitions asking for review now: what the badges and tallies count. */
   reviewPetitions: Petition[];
   /** Pending petitions held at the gate until their PR's CI is green ("Petition me only when CI is green"). */
@@ -100,6 +102,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** Pending petitions seen held at the gate with their CI read: when one turns green, its toast says so. */
   const heldAtGate = useRef<Set<string>>(new Set());
   const [petitionChecks, setPetitionChecks] = useState<Record<string, PrChecks[]>>({});
+  const [petitionChecksError, setPetitionChecksError] = useState<string | undefined>(undefined);
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState({ units: false, discovered: false, github: false });
   const [view, setViewRaw] = useState<View>(() => (location.hash.slice(1) as View) || 'command');
@@ -264,7 +267,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!prPendingKey) return;
     let stop = false;
-    const load = () => void api.petitionChecks().then((c) => !stop && setPetitionChecks(c)).catch(() => {});
+    const load = () =>
+      void api
+        .petitionChecks()
+        .then((c) => {
+          if (stop) return;
+          setPetitionChecks(c);
+          setPetitionChecksError(undefined);
+        })
+        .catch((err: Error) => !stop && setPetitionChecksError(err.message || 'request failed'));
     load();
     const t = setInterval(load, 30_000);
     return () => {
@@ -524,11 +535,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
-      state, discovered, agents: allAgents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, petitionChecks, reviewPetitions, heldPetitions, online, loading,
+      state, discovered, agents: allAgents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, petitionChecks, petitionChecksError, reviewPetitions, heldPetitions, online, loading,
       view, setView, openProjectId, openProject, creating, setCreating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
     }),
-    [state, discovered, units, allAgents, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, petitionChecks, reviewPetitions, heldPetitions, online, loading, view, setView, openProjectId, creating,
+    [state, discovered, units, allAgents, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, petitionChecks, petitionChecksError, reviewPetitions, heldPetitions, online, loading, view, setView, openProjectId, creating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
   );
 
