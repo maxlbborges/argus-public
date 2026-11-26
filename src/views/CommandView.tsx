@@ -66,7 +66,7 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
       {session && (
         <div className="live-line mono ellipsis">
           <span className="live-dot" aria-hidden />
-          {sessionHeroName(state)} at work · {session.prompt ?? session.lastAction ?? 'working'}
+          {sessionHeroName(state)} at work · {session.task ?? session.lastAction ?? 'working'}
         </div>
       )}
       {next && (

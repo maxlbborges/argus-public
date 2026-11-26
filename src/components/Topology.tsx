@@ -309,7 +309,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
               <div className="mono dim tip-meta">
                 {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} trials
               </div>
-              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ {sessionHeroName(state)} at work · {liveByLabor.get(hovered.p.id)!.prompt ?? liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
+              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ {sessionHeroName(state)} at work · {liveByLabor.get(hovered.p.id)!.task ?? liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
               {hovered.p.nextAction && <div className="tip-next">❧ {hovered.p.nextAction}</div>}
             </>
           ) : (

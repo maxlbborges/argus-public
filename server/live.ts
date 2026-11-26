@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { LiveAgent, LiveRelic, LiveSession, LiveState } from '../shared/types.ts';
 import { CLAUDE_DIR } from './claude.ts';
+import { taskSummary } from './summary.ts';
 import { readDirSafe } from './util.ts';
 
 /**
@@ -101,7 +102,7 @@ export function relicsIn(tail: string, since: number, where: string): LiveRelic[
   return out;
 }
 
-/** First line of the newest thing the user typed into a session (skipping tool results and system notes). */
+/** The newest thing the user typed into a session (skipping tool results and system notes), capped at 4000 chars. */
 function lastPrompt(tail: string): string | undefined {
   const lines = tail.split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -115,7 +116,7 @@ function lastPrompt(tail: string): string | undefined {
       for (const t of texts) {
         const first = t.trim().split('\n')[0]!.trim();
         if (!first || first.startsWith('<') || first.startsWith('[') || /^caveat:/i.test(first)) continue;
-        return first.slice(0, 140);
+        return t.trim().slice(0, 4000);
       }
     } catch {
       /* cut line */
@@ -193,8 +194,9 @@ export async function readLive(): Promise<LiveState> {
       const turn = turnState(tail);
       if (cwd && turn.working && turn.at && now - new Date(turn.at).getTime() <= SESSION_STALE_MS) {
         // long tool output can push the last request far back; look further only when the short tail doesn't have it
-        const prompt = lastPrompt(tail) ?? lastPrompt(await readSlice(file, 'tail', 4 * 1024 * 1024));
-        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: turn.at, lastAction: lastAction(tail), prompt });
+        const request = lastPrompt(tail) ?? lastPrompt(await readSlice(file, 'tail', 4 * 1024 * 1024));
+        const prompt = request?.split('\n')[0]!.trim().slice(0, 140);
+        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: turn.at, lastAction: lastAction(tail), prompt, task: taskSummary(request) });
       }
       relics.push(...relicsIn(tail, now - RELIC_LIVE_MS, cwd ?? ''));
     }

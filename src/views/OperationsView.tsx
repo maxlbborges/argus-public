@@ -36,7 +36,7 @@ function ProjectCard({ p }: { p: Project }) {
       {live && (
         <div className="live-line mono ellipsis">
           <span className="live-dot" aria-hidden />
-          {sessionHeroName(state)} at work · {live.prompt ?? live.lastAction ?? 'working'}
+          {sessionHeroName(state)} at work · {live.task ?? live.lastAction ?? 'working'}
         </div>
       )}
       <p className="pcard-desc clamp-2">{p.description || <span className="faint">No tale told yet.</span>}</p>

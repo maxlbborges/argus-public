@@ -284,7 +284,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) ?? laborForWork(undefined, s.prompt ?? '', projects) }))
         .find((x) => x.p);
       if (liveHit) {
-        m.set(id, { projectId: liveHit.p!.id, state: 'working', task: liveHit.s.prompt ?? 'Working in the session', step: liveHit.s.lastAction, at: liveHit.s.lastAt });
+        m.set(id, { projectId: liveHit.p!.id, state: 'working', task: liveHit.s.task ?? 'Working in the session', step: liveHit.s.lastAction, at: liveHit.s.lastAt });
         continue;
       }
       const past = (telemetry?.sessions ?? [])
