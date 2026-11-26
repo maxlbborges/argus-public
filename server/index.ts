@@ -14,9 +14,8 @@ import { fetchGithub } from './github.ts';
 import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
 
 loadDotEnv();
-// ARGUS_* wins; the old TENSHU_* names still work so an existing .env keeps running.
-const PORT = Number(process.env.ARGUS_PORT ?? process.env.TENSHU_PORT ?? 7077);
-const HOST = process.env.ARGUS_HOST ?? process.env.TENSHU_HOST ?? '127.0.0.1'; // local only by default
+const PORT = Number(process.env.ARGUS_PORT ?? 7077);
+const HOST = process.env.ARGUS_HOST ?? '127.0.0.1'; // local only by default
 const STARTED = Date.now();
 
 const app = express();

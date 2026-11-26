@@ -106,16 +106,6 @@ id, codename, name, or any path inside its folder.
 Cowork / claude.ai skills live in the cloud, so the seed registers a few as *manual* entries. Add more from the
 Heroes / Relics views with **Manual entry**.
 
-## Coming from TENSHU
-
-This project used to be TENSHU (a Cyberpunk-styled build). An existing `data/db.json` keeps working:
-
-- `corpName` / `corpJp` become `realm` / `realmGr` on first load. The old default `KOKUSEKI` becomes `TERRA / ΓΑΙΑ`.
-- A saved theme that no longer exists (`kokuseki`, `spectre`) falls back to **Melas**.
-- `TENSHU_PORT`, `TENSHU_HOST` and `TENSHU_DATA_DIR` still work. The new names are `ARGUS_*`.
-- Existing codenames (`OP-…`) are kept as they are. Rename them in each labor's scroll if you like. New labors get
-  their first word as the codename.
-
 ## Layout
 
 ```

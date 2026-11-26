@@ -3,8 +3,7 @@ import path from 'node:path';
 import { DEFAULT_THEME, THEME_IDS, type ActivityEvent, type Config, type DbShape } from '../shared/types.ts';
 import { ROOT, expandHome, nowIso, uid } from './util.ts';
 
-// ARGUS_* wins; the old TENSHU_* names still work so an existing .env keeps running.
-const DATA_ENV = process.env.ARGUS_DATA_DIR ?? process.env.TENSHU_DATA_DIR;
+const DATA_ENV = process.env.ARGUS_DATA_DIR;
 export const DATA_DIR = DATA_ENV ? expandHome(DATA_ENV) : path.join(ROOT, 'data');
 export const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SEED_FILE = path.join(ROOT, 'data', 'seed.json');
@@ -44,19 +43,11 @@ function emptyDb(): DbShape {
 }
 
 /**
- * Carry a config written by the old TENSHU build over to ARGUS:
- * corpName/corpJp become realm/realmGr (the old default corporation becomes TERRA),
- * and a theme that no longer exists falls back to the default.
+ * Bring a saved config up to the current shape: a theme that no longer exists falls back to the default,
+ * and settings added later get their defaults.
  */
 function migrateConfig(raw: Record<string, unknown>): Partial<Config> {
   const c = { ...raw };
-  if (c.realm === undefined && typeof c.corpName === 'string') {
-    const legacy = c.corpName === 'KOKUSEKI';
-    c.realm = legacy ? DEFAULT_CONFIG.realm : c.corpName;
-    c.realmGr = legacy ? DEFAULT_CONFIG.realmGr : typeof c.corpJp === 'string' ? c.corpJp : '';
-  }
-  delete c.corpName;
-  delete c.corpJp;
   if (!THEME_IDS.includes(c.theme as Config['theme'])) c.theme = DEFAULT_THEME;
   // configs from before the CI-green rule: it starts ON
   if (typeof c.petitionGreenOnly !== 'boolean') c.petitionGreenOnly = DEFAULT_CONFIG.petitionGreenOnly;
