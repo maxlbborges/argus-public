@@ -84,7 +84,6 @@ svg .ink { fill: currentColor; }
 .view h3 { margin: 0; font-size: 15px; display: flex; gap: 10px; align-items: baseline; }
 .view h3 .gr { font-size: 17px; letter-spacing: .02em; text-transform: none; color: var(--hl); }
 .view p { font-size: 16.5px; color: var(--ink-2); }
-.view .was { font: 12px var(--f-mono); color: var(--ink-dim); }
 
 /* tables */
 .tbl { overflow-x: auto; }
@@ -219,32 +218,26 @@ footer { color: var(--ink-dim); font-size: 15px; }
       <article class="view">
         <h3>Agora <span class="gr">ἀγορά</span></h3>
         <p>The overview. Tallies, the map of the world with you at the centre and each labor's own heroes around it, the trials to do next, <b>Companies</b> (who works on which labor, and when they were last summoned), and the latest tidings and omens. Shared heroes and relics stay hidden until you press <i>Show shared</i>.</p>
-        <span class="was">was: Command</span>
       </article>
       <article class="view">
         <h3>Labors <span class="gr">ἆθλοι</span></h3>
         <p>Your projects as cards. Click one to open its scroll and edit anything. Below: repos found on disk that you haven't claimed yet, and your GitHub repos.</p>
-        <span class="was">was: Operations</span>
       </article>
       <article class="view">
         <h3>Heroes <span class="gr">ἥρωες</span></h3>
         <p>Every Claude agent Argus found, with its tools, model and how often you've used it.</p>
-        <span class="was">was: Operatives</span>
       </article>
       <article class="view">
         <h3>Relics <span class="gr">κειμήλια</span></h3>
         <p>Every Claude skill, same layout. Cloud-only skills (claude.ai, Cowork) can be added by hand.</p>
-        <span class="was">was: Cyberware</span>
       </article>
       <article class="view">
         <h3>Chronicle <span class="gr">χρονικά</span></h3>
         <p>A dated log of everything that changed: labors begun, trials won, surveys, settings.</p>
-        <span class="was">was: Ops Log</span>
       </article>
       <article class="view">
         <h3>Forge <span class="gr">χαλκεῖον</span></h3>
         <p>Settings: which folders to scan, extra agent and skill folders, GitHub user, the color scheme and the intro.</p>
-        <span class="was">was: System</span>
       </article>
     </div>
   </section>
@@ -260,7 +253,7 @@ footer { color: var(--ink-dim); font-size: 15px; }
           <tr><td>Hero</td><td>A Claude agent</td></tr>
           <tr><td>Guild</td><td>Your heroes who serve every labor, each with a function (Tests, Forge, Infrastructure)</td></tr>
           <tr><td>Company</td><td>The heroes employed on one labor right now or in the past day</td></tr>
-          <tr><td>Petition</td><td>A request from Claude or a hero for your review or approval</td></tr>
+          <tr><td>Petition</td><td>A request from Claude or a hero for your review or approval. One about a pull request waits in the <i>Held at the gate</i> tray until its CI is all green (Forge rule, on by default); granting is refused by the server until then. Granting records your answer, it never merges</td></tr>
           <tr><td>Relic</td><td>A Claude skill</td></tr>
           <tr><td>Archon</td><td>You. Your name sits at the centre of the map</td></tr>
           <tr><td>Claim</td><td>Start tracking a repo Argus found</td></tr>
@@ -299,6 +292,7 @@ footer { color: var(--ink-dim); font-size: 15px; }
         </tbody>
       </table>
     </div>
+    <p><b>Fires and echoes.</b> Every live run gets its own unit, standing beside its own labor. A second main session running at the same time is a <b>Fire of Prometheus · II</b> (ember, 🔥); a hero running twice at once shows an <b>echo</b>, e.g. <i>hephaestus · II</i>. Numbers are sticky: a session keeps its slot for 10 minutes between turns, and when slot 1 ends the lowest fire or echo takes the hero's place.</p>
     <p>A shared hero or relic that's at work always appears on the map, even while shared ones are hidden. Sessions and runs that belong to no labor or hero are listed under <i>Also at work</i>. When a hero finishes, its run count updates straight away.</p>
     <p><b>What a card says.</b> A live session's card never shows your raw prompt. The server asks Claude Haiku for a 1&ndash;2 sentence summary of the latest request (a headless <code>claude -p</code> call with no tools, no hooks and no saved session) and caches it by the request's text. Until it lands, the card shows the session's last step.</p>
     <p>A hero is recognised by the agent type it was launched with (<code>themis</code>). A run launched as a generic agent still counts for a hero if its task description names it (&ldquo;Themis runs the test suite&rdquo;).</p>
