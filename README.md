@@ -52,7 +52,7 @@ npm start            # API + built UI together on http://localhost:7077
 | Labor | Project |
 | Trial | Task |
 | Hero | Claude agent |
-| Guild | Your heroes who serve every labor, each with a function: prometheus = Lead (the main Claude session itself, a *session hero* with no agent file), themis = Tests, hephaestus = Forge, atlas = Infrastructure (agents in `~/.claude/agents/`). Edit it in the Forge |
+| Guild | Your heroes who serve every labor, each with a function: prometheus = Lead (the main Claude session itself, a *session hero* with no agent file; analyses and orchestrates, delegating code to hephaestus and infra to atlas), themis = Tests, hephaestus = Forge, atlas = Infrastructure (agents in `~/.claude/agents/`). Edit it in the Forge |
 | Company | The heroes employed on one labor: working on it now or back from it within 30 minutes (plus any agents in the labor's own `.claude/agents/`) |
 | Relic | Claude skill |
 | Archon | You (the `operator` setting) |
