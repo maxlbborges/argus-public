@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { AgentUnit, SkillUnit, UnitScope } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { Panel, Sigil } from '../components/bits.tsx';
-import { ago, cx, fuzzy, hexId } from '../lib.ts';
+import { ago, cx, fuzzy, hexId, isEcho, isFire } from '../lib.ts';
 import { api } from '../api.ts';
 import { IconPlus, IconRefresh, IconSearch, IconTrash } from '../components/Icons.tsx';
 
@@ -20,12 +20,16 @@ function readiness(u: AnyUnit): { label: string; cls: string } {
 }
 
 function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
-  const { act, refreshUnits, toast, liveByHero, liveByRelic } = useStore();
+  const { act, refreshUnits, toast, liveByHero, liveByRelic, employment } = useStore();
   const l = kind === 'agents' ? liveByHero.get(u.id) : undefined;
   const rl = kind === 'skills' ? liveByRelic.get(u.id) : undefined;
-  const r = l?.status === 'working' ? { label: 'IN ACTION', cls: 'deployed live' } : l?.status === 'returned' ? { label: 'RETURNED', cls: 'deployed' } : rl ? { label: 'IN USE', cls: 'deployed live' } : readiness(u);
+  // the session hero and his Fires are at work while their main Claude session is live
+  const se = kind === 'agents' && u.id.startsWith('session:') ? employment.get(u.id) : undefined;
+  const sessionWorking = se?.state === 'working';
+  const fire = isFire(u.id);
+  const r = l?.status === 'working' || sessionWorking ? { label: 'IN ACTION', cls: 'deployed live' } : l?.status === 'returned' ? { label: 'RETURNED', cls: 'deployed' } : rl ? { label: 'IN USE', cls: 'deployed live' } : readiness(u);
   return (
-    <article className={cx('ucard cut', kind, r.cls)}>
+    <article className={cx('ucard cut', kind, r.cls, fire && 'fire')}>
       <div className="row ucard-top">
         <Sigil seed={u.id} size={44} kind={kind === 'agents' ? 'agent' : 'skill'} />
         <div className="grow" style={{ minWidth: 0 }}>
@@ -33,6 +37,7 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
             {kind === 'agents' ? 'HRO' : 'RLC'}-{hexId(u.id)} · <span className={cx('ready', r.cls)}>{r.label}</span>
           </div>
           <h4 className="ucard-name ellipsis" title={u.name}>
+            {fire && <span className="fire-glyph" aria-hidden>🔥</span>}
             {u.name}
           </h4>
           <div className="row wrap" style={{ gap: 6 }}>
@@ -44,7 +49,11 @@ function UnitCard({ u, kind }: { u: AnyUnit; kind: Kind }) {
           </div>
         </div>
       </div>
-      {l?.status === 'working' ? (
+      {sessionWorking && !l ? (
+        <div className="ucard-live ellipsis">
+          <b>Now:</b> {se!.task} <span className="mono">· {se!.step ?? 'working'}</span>
+        </div>
+      ) : l?.status === 'working' ? (
         <div className="ucard-live ellipsis">
           <b>Now:</b> {l.description} <span className="mono">· {l.lastAction ?? 'working'}</span>
         </div>
@@ -130,7 +139,8 @@ function AddUnit({ kind, onDone }: { kind: Kind; onDone: () => void }) {
 
 export function UnitsView({ kind }: { kind: Kind }) {
   const store = useStore();
-  const list = (kind === 'agents' ? store.agents : store.skills) as AnyUnit[];
+  // numbered echoes are a hero's extra runs, not heroes of their own: the hero's card already shows it at work
+  const list = (kind === 'agents' ? store.agents.filter((a) => !isEcho(a.id)) : store.skills) as AnyUnit[];
   const [scope, setScope] = useState<UnitScope | 'all'>('all');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'usage' | 'name' | 'recent'>('usage');

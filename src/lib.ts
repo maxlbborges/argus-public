@@ -128,3 +128,54 @@ export function sessionHeroName(state: { config: { guild?: { name: string; sessi
   const g = state?.config.guild?.find((x) => x.session);
   return g ? g.name.charAt(0).toUpperCase() + g.name.slice(1) : 'Claude session';
 }
+
+/** 1 → I, 2 → II, 14 → XIV. Used to number the Fires of Prometheus. */
+export function roman(n: number): string {
+  const table: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [v, s] of table) for (; n >= v; n -= v) out += s;
+  return out;
+}
+
+/** Unit id of a Fire: another live main session, shown beside the session hero (see `allAgents` in store.tsx). */
+export function fireUnitId(heroName: string, sessionId: string): string {
+  return `session:${heroName}:fire:${sessionId}`;
+}
+
+/** Whether a unit is a Fire of the session hero (a second, third… live main session). */
+export function isFire(unitId: string): boolean {
+  return unitId.startsWith('session:') && unitId.includes(':fire:');
+}
+
+/**
+ * Sticky slots for one hero's simultaneous work (live sessions for the session hero, working runs for any other).
+ * Slot 1 is the hero himself; 2, 3… are his copies (Fires of Prometheus, or numbered echoes "themis · II").
+ * `slots` (id → slot) is kept across polls and updated in place:
+ *   - an id that is no longer in `alive` frees its slot;
+ *   - when slot 1 is empty, the lowest copy steps up to it; nobody else ever moves;
+ *   - each id in `wanted` without a slot takes the lowest free one, in the order given.
+ * Idempotent: calling it again with the same input changes nothing.
+ */
+export function stickySlots(slots: Map<string, number>, alive: Set<string>, wanted: string[]): void {
+  for (const id of [...slots.keys()]) if (!alive.has(id)) slots.delete(id);
+  if (slots.size && ![...slots.values()].includes(1)) {
+    const [lowest] = [...slots.entries()].sort((a, b) => a[1] - b[1])[0]!;
+    slots.set(lowest, 1);
+  }
+  for (const id of wanted) {
+    if (slots.has(id)) continue;
+    const taken = new Set(slots.values());
+    let n = 1;
+    while (taken.has(n)) n++;
+    slots.set(id, n);
+  }
+}
+
+/** Unit id of a numbered echo: a hero's second, third… working run at the same time. */
+export function echoUnitId(heroId: string, runId: string): string {
+  return `echo:${heroId}:${runId}`;
+}
+
+export function isEcho(unitId: string): boolean {
+  return unitId.startsWith('echo:');
+}

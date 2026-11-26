@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Priority, Project, ProjectStatus } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
 import { api } from '../api.ts';
-import { ago, cx, hexId, ownerKeys, PRIO_LABEL, progress, stamp, STATUS_GR, STATUS_ORDER } from '../lib.ts';
+import { ago, cx, hexId, isEcho, ownerKeys, PRIO_LABEL, progress, stamp, STATUS_GR, STATUS_ORDER } from '../lib.ts';
 import { Meter, Prio, Sigil, TaskBox } from './bits.tsx';
 import { IconClose, IconGit, IconTrash } from './Icons.tsx';
 import { useSignalsFor } from '../views/OperationsView.tsx';
@@ -54,7 +54,7 @@ export function ProjectDrawer() {
     if (!p) return [];
     const keys = ownerKeys(p);
     return [
-      ...agents.filter((a) => a.scope === 'project' && keys.has((a.owner ?? '').toLowerCase())).map((a) => ({ id: a.id, name: a.name, kind: 'agent' as const })),
+      ...agents.filter((a) => a.scope === 'project' && !isEcho(a.id) && keys.has((a.owner ?? '').toLowerCase())).map((a) => ({ id: a.id, name: a.name, kind: 'agent' as const })),
       ...skills.filter((s) => s.scope === 'project' && keys.has((s.owner ?? '').toLowerCase())).map((s) => ({ id: s.id, name: s.name, kind: 'skill' as const })),
     ];
   }, [p, agents, skills]);

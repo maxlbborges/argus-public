@@ -4,7 +4,7 @@ import { useStore } from '../store.tsx';
 import { Topology } from '../components/Topology.tsx';
 import { Petitions } from '../components/Petitions.tsx';
 import { Meter, Panel, Prio, Sigil, StatusChip, TaskBox } from '../components/bits.tsx';
-import { ago, cx, heroForLive, normPath, sessionHeroName, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
+import { ago, cx, isEcho, isFire, normPath, sessionHeroName, ownerKeys, PRIO_WEIGHT, STATUS_ORDER, WEEK_MS } from '../lib.ts';
 import { api } from '../api.ts';
 import { IconGit } from '../components/Icons.tsx';
 
@@ -49,7 +49,7 @@ function useRoles(): Map<string, string> {
 }
 
 function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
-  const { state, openProject, liveByLabor, employment } = useStore();
+  const { state, openProject, liveByLabor, sessionNames, copies, employment } = useStore();
   const roles = useRoles();
   const session = liveByLabor.get(p.id);
   const now = Date.now();
@@ -66,7 +66,7 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
       {session && (
         <div className="live-line mono ellipsis">
           <span className="live-dot" aria-hidden />
-          {sessionHeroName(state)} at work · {session.task ?? session.lastAction ?? 'working'}
+          {sessionNames.get(session.id) ?? sessionHeroName(state)} at work · {session.task ?? session.lastAction ?? 'working'}
         </div>
       )}
       {next && (
@@ -81,13 +81,15 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
             const here = e?.projectId === p.id ? e : undefined;
             const working = here?.state === 'working';
             const hot = !!h.usage?.last && now - new Date(h.usage.last).getTime() < WEEK_MS;
-            const role = roles.get(h.name.toLowerCase());
+            // a Fire or numbered echo fills its hero's function
+            const role = roles.get((copies.get(h.id)?.of ?? h.name).toLowerCase());
             return (
-              <li key={h.id} className={cx('crew-hero', hot && 'hot', working && 'live', here?.state === 'returned' && 'returned')} title={here?.task ?? h.description}>
+              <li key={h.id} className={cx('crew-hero', hot && 'hot', working && 'live', here?.state === 'returned' && 'returned', isFire(h.id) && 'fire')} title={here?.task ?? h.description}>
                 <Sigil seed={h.id} size={26} />
                 <span className="crew-main">
                   <span className="crew-name">
                     {working && <span className="live-dot" aria-hidden />}
+                    {isFire(h.id) && <span className="fire-glyph" aria-hidden>🔥</span>}
                     {h.name}
                     {role && <span className="crew-role">{role}</span>}
                   </span>
@@ -117,7 +119,7 @@ function Company({ p, heroes }: { p: Project; heroes: AgentUnit[] }) {
 
 /** Your guild: every hero who serves all labors, its function, and where it is right now. */
 function Guild() {
-  const { state, agents, employment, openProject } = useStore();
+  const { state, agents, employment, copies, openProject } = useStore();
   const guild = state?.config.guild ?? [];
   if (!guild.length) return null;
   const projects = state?.projects ?? [];
@@ -127,6 +129,9 @@ function Guild() {
         const hero = agents.filter((a) => a.name.toLowerCase() === g.name.toLowerCase()).sort((a, b) => (a.scope === 'user' ? 0 : 1) - (b.scope === 'user' ? 0 : 1))[0];
         const e = hero ? employment.get(hero.id) : undefined;
         const labor = e ? projects.find((p) => p.id === e.projectId) : undefined;
+        // its Fires (session hero) or numbered echoes working elsewhere at the same time
+        const more = [...copies.values()].filter((c) => c.of.toLowerCase() === g.name.toLowerCase()).length;
+        const moreLabel = more ? ` · +${more} ${g.session ? (more === 1 ? 'fire' : 'fires') : more === 1 ? 'echo' : 'echoes'}` : '';
         return (
           <button
             key={g.name}
@@ -140,7 +145,10 @@ function Guild() {
                 {e?.state === 'working' && <span className="live-dot" aria-hidden />}
                 {g.name}
               </span>
-              <span className="guild-role">{g.role}</span>
+              <span className="guild-role">
+                {g.role}
+                {moreLabel && <span className={cx('guild-more', g.session && 'fire')}>{moreLabel}</span>}
+              </span>
               <span className="guild-where ellipsis">
                 {!hero
                   ? 'not found in ~/.claude/agents'
@@ -161,7 +169,7 @@ function Guild() {
 }
 
 export function CommandView() {
-  const { state, agents, skills, discovered, telemetry, openProject, act, live, liveSessions, liveByLabor, employment } = useStore();
+  const { state, agents, skills, discovered, telemetry, openProject, act, live, liveSessions, liveByLabor, employment, heroOfRun } = useStore();
   // re-render every second while someone is working, so the timers tick
   const [, tick] = useState(0);
   const anyWorking = live.some((l) => l.status === 'working');
@@ -232,7 +240,8 @@ export function CommandView() {
       .map((p) => {
         const keys = ownerKeys(p);
         // the labor's own project-scoped heroes, plus any hero employed on it right now or in the past day
-        const own = agents.filter((a) => a.scope === 'project' && keys.has((a.owner ?? '').toLowerCase()));
+        // (an echo of a project hero belongs only where its run works, not to its hero's home labor)
+        const own = agents.filter((a) => a.scope === 'project' && !isEcho(a.id) && keys.has((a.owner ?? '').toLowerCase()));
         // only heroes working here now or just back (≤30 min); an older last task doesn't keep them in the company
         const employed = agents.filter((a) => { const e = employment.get(a.id); return e?.projectId === p.id && e.state !== 'last' && !own.includes(a); });
         const busyFirst = (a: AgentUnit) => ({ working: 0, returned: 1, last: 2 })[employment.get(a.id)?.state ?? 'last'];
@@ -244,7 +253,7 @@ export function CommandView() {
   const enlistedHot = companies.reduce((n, c) => n + c.heroes.filter((h) => h.usage?.last && Date.now() - new Date(h.usage.last).getTime() < WEEK_MS).length, 0);
   const workingCount = live.filter((l) => l.status === 'working').length;
   // runs that belong to no hero at all (an older run of a hero who is working again is not a stray)
-  const strays = live.filter((l) => !heroForLive(l, agents));
+  const strays = live.filter((l) => !heroOfRun.has(l.id));
   const labored = new Set([...liveByLabor.values()].map((l) => l.id));
   const straySessions = liveSessions.filter((l) => !labored.has(l.id));
   const omensToday = signals.filter((s) => Date.now() - new Date(s.at).getTime() < DAY_MS).length;

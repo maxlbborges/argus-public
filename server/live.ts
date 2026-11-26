@@ -239,7 +239,9 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
         const status = meta.finished ? 'returned' : 'working';
         if (status === 'working' && age > STALE_MS) continue;
         if (status === 'returned' && age > RETURNED_MS) continue;
-        const [head, tail] = await Promise.all([readSlice(transcript, 'head', 4096), readSlice(transcript, 'tail', 96 * 1024)]);
+        // the first line holds the whole task prompt and its "cwd" comes after it, so a few KB is often not enough
+        const [head, tail] = await Promise.all([readSlice(transcript, 'head', 64 * 1024), readSlice(transcript, 'tail', 96 * 1024)]);
+        const cwd = lastCwd(head) ?? lastCwd(tail) ?? lastCwd(await readSlice(transcript, 'head', 1024 * 1024));
         if (status === 'working') relics.push(...relicsIn(tail, since, String(meta.agentType ?? '')));
         out.push({
           id: `${sess.name}/${id}`,
@@ -249,7 +251,7 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
           startedAt: firstTimestamp(head),
           lastAt: new Date(lastMs).toISOString(),
           lastAction: lastAction(tail),
-          cwd: lastCwd(head),
+          cwd,
         });
       }
     }

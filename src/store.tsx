@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AgentUnit, DiscoveredProject, GithubState, LiveAgent, LiveRelic, LiveSession, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
 import { applyTheme, currentTheme } from './theme.ts';
 import { api } from './api.ts';
-import { heroForLive, LAST_EMPLOYED_MS, laborForWork, normPath } from './lib.ts';
+import { echoUnitId, fireUnitId, heroForLive, LAST_EMPLOYED_MS, laborForWork, normPath, roman, sessionHeroName, stickySlots } from './lib.ts';
 
 export type View = 'command' | 'operations' | 'agents' | 'skills' | 'log' | 'system';
 
@@ -38,6 +38,12 @@ interface Store {
   liveSessions: LiveSession[];
   /** Labor (project id) → the live session working in its folder. */
   liveByLabor: Map<string, LiveSession>;
+  /** Live session id → the unit standing in for it: "Prometheus" or "Fire of Prometheus · II". */
+  sessionNames: Map<string, string>;
+  /** Fire or numbered echo (unit id) → the hero it is a copy of, e.g. "Fire of Prometheus · II" → prometheus. */
+  copies: Map<string, { of: string; kind: 'fire' | 'echo' }>;
+  /** Subagent run (live agent id) → the hero unit it is. Session heroes never get a run. */
+  heroOfRun: Map<string, string>;
   /** Relic (skill unit id) → its use in the last few minutes. */
   liveByRelic: Map<string, LiveRelic>;
   liveRelics: LiveRelic[];
@@ -76,6 +82,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [liveSessions, setLiveSessions] = useState<LiveSession[]>([]);
   const [liveRelics, setLiveRelics] = useState<LiveRelic[]>([]);
   const workingIds = useRef<Set<string>>(new Set());
+  /** Live session id → its slot: 1 is the session hero himself, 2+ the number of his Fire. Sticky while the session lives. */
+  const sessionSlots = useRef<Map<string, number>>(new Map());
+  /** Hero (agent unit id) → its working runs' slots (live agent id → slot): 1 is the hero, 2+ its numbered echo. */
+  const heroSlots = useRef<Map<string, Map<string, number>>>(new Map());
   const petitionsStamp = useRef<string | undefined>(undefined);
   const seenPetitions = useRef<Set<string> | null>(null);
   const [online, setOnline] = useState(true);
@@ -245,7 +255,83 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     seenPetitions.current = ids;
   }, [state, toast]);
 
-  /** Agents found on disk, plus the guild's session heroes (the main Claude session itself, e.g. prometheus). */
+  const sessionHero = useMemo(() => (state?.config.guild ?? []).find((g) => g.session), [state]);
+
+  /**
+   * Every live main session that belongs to a labor, with its sticky slot (see `stickySlots`): slot 1 is the session
+   * hero himself (Prometheus), slot 2 → "Fire of Prometheus · II", 3 → "· III"… A session keeps its slot while it stays
+   * in `liveSessions`; when Prometheus's own session ends, the lowest Fire becomes Prometheus.
+   * (The ref is updated here rather than in an effect so the units appear in the same render; `stickySlots` is
+   * idempotent, so a repeated render gives the same slots.)
+   */
+  const sessionWork = useMemo(() => {
+    const projects = state?.projects ?? [];
+    // a session works in its own folder: that wins; the prompt only helps when the folder belongs to no labor
+    // (prompts often mention other projects, e.g. "why is themis always on example-app?" asked from the ARGUS folder)
+    const hits = liveSessions
+      .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) ?? laborForWork(undefined, s.prompt ?? '', projects) }))
+      .filter((x): x is { s: LiveSession; p: NonNullable<typeof x.p> } => !!x.p);
+    const slots = sessionSlots.current;
+    stickySlots(slots, new Set(liveSessions.map((s) => s.id)), hits.map((h) => h.s.id));
+    return hits
+      .filter((h) => slots.has(h.s.id))
+      .map((h) => ({ ...h, slot: slots.get(h.s.id)! }))
+      .sort((a, b) => a.slot - b.slot);
+  }, [liveSessions, state]);
+
+  const sessionNames = useMemo(() => {
+    const hero = sessionHeroName(state);
+    return new Map(sessionWork.map(({ s, slot }) => [s.id, slot === 1 ? hero : `Fire of ${hero} · ${roman(slot)}`]));
+  }, [sessionWork, state]);
+
+  /** The heroes a subagent run can belong to: every agent on disk except the session hero, who is the main session itself. */
+  const runHeroes = useMemo(() => {
+    const sessionNamesLc = new Set((state?.config.guild ?? []).filter((g) => g.session).map((g) => g.name.toLowerCase()));
+    return units.agents.filter((a) => !sessionNamesLc.has(a.name.toLowerCase()));
+  }, [units.agents, state]);
+
+  /** Subagent run (live agent id) → the hero it is (an exact agentType match wins over a name in the description). */
+  const runHero = useMemo(() => {
+    const m = new Map<string, AgentUnit>();
+    for (const l of live) {
+      const h = heroForLive(l, runHeroes);
+      if (h) m.set(l.id, h);
+    }
+    return m;
+  }, [live, runHeroes]);
+
+  /**
+   * Every working run, per hero, with its sticky slot: slot 1 is the hero, 2+ a numbered echo ("hephaestus · II")
+   * standing beside that run's own labor. Same rules as the sessions, keyed by live agent id.
+   */
+  const heroWork = useMemo(() => {
+    const projects = state?.projects ?? [];
+    const byHero = new Map<string, { hero: AgentUnit; runs: { l: LiveAgent; p: ReturnType<typeof laborForWork> }[] }>();
+    for (const l of live) {
+      if (l.status !== 'working') continue;
+      const hero = runHero.get(l.id);
+      if (!hero) continue;
+      const e = byHero.get(hero.id) ?? { hero, runs: [] };
+      e.runs.push({ l, p: laborForWork(l.cwd, l.description, projects) });
+      byHero.set(hero.id, e);
+    }
+    const all = heroSlots.current;
+    for (const id of [...all.keys()]) if (!byHero.has(id)) all.delete(id);
+    const out: { hero: AgentUnit; l: LiveAgent; p: ReturnType<typeof laborForWork>; slot: number }[] = [];
+    for (const [heroId, { hero, runs }] of byHero) {
+      const slots = all.get(heroId) ?? new Map<string, number>();
+      all.set(heroId, slots);
+      stickySlots(slots, new Set(runs.map((r) => r.l.id)), runs.filter((r) => r.p).map((r) => r.l.id));
+      for (const r of runs) if (slots.has(r.l.id)) out.push({ hero, ...r, slot: slots.get(r.l.id)! });
+    }
+    return out.sort((a, b) => a.hero.name.localeCompare(b.hero.name) || a.slot - b.slot);
+  }, [live, runHero, state]);
+
+  /**
+   * Agents found on disk, plus the guild's session hero (the main Claude session itself, e.g. prometheus), plus one
+   * Fire for every other live main session at work on a labor, plus one numbered echo for every other working run of a
+   * hero. Fires and echoes exist only while their session or run is live.
+   */
   const allAgents = useMemo<AgentUnit[]>(() => {
     const sessionHeroes = (state?.config.guild ?? [])
       .filter((g) => g.session && !units.agents.some((a) => a.name.toLowerCase() === g.name.toLowerCase()))
@@ -257,43 +343,81 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         scope: 'user' as const,
         format: 'manual' as const,
       }));
-    return [...sessionHeroes, ...units.agents];
-  }, [units.agents, state]);
+    const hero = sessionHeroName(state);
+    const fires = sessionHero
+      ? sessionWork
+          .filter((w) => w.slot > 1)
+          .map(({ s }) => ({
+            id: fireUnitId(sessionHero.name, s.id),
+            name: sessionNames.get(s.id)!,
+            description: `Another live Claude session, the same ${hero} burning in a second place at once.`,
+            tools: [],
+            scope: 'user' as const,
+            format: 'manual' as const,
+          }))
+      : [];
+    const echoes = heroWork
+      .filter((w) => w.slot > 1 && w.p)
+      .map(({ hero: h, l, slot }) => ({
+        id: echoUnitId(h.id, l.id),
+        name: `${h.name} · ${roman(slot)}`,
+        description: h.description,
+        model: h.model,
+        tools: h.tools,
+        scope: h.scope,
+        owner: h.owner,
+        format: h.format,
+      }));
+    return [...sessionHeroes, ...fires, ...units.agents, ...echoes];
+  }, [units.agents, state, sessionHero, sessionWork, sessionNames, heroWork]);
 
+  /** Fire or echo unit id → the hero it is a copy of. */
+  const copies = useMemo(() => {
+    const m = new Map<string, { of: string; kind: 'fire' | 'echo' }>();
+    if (sessionHero) for (const w of sessionWork) if (w.slot > 1) m.set(fireUnitId(sessionHero.name, w.s.id), { of: sessionHero.name, kind: 'fire' });
+    for (const w of heroWork) if (w.slot > 1 && w.p) m.set(echoUnitId(w.hero.id, w.l.id), { of: w.hero.name, kind: 'echo' });
+    return m;
+  }, [sessionHero, sessionWork, heroWork]);
+
+  /** Unit id → the run it is on: a hero's own slot-1 run (else its newest working or returned run), each echo's own run. */
   const liveByHero = useMemo(() => {
     const m = new Map<string, LiveAgent>();
     for (const l of live) {
-      const hero = heroForLive(l, allAgents);
+      const hero = runHero.get(l.id);
       // the working entry wins over an older returned one for the same hero
       if (hero && (!m.has(hero.id) || (l.status === 'working' && m.get(hero.id)!.status !== 'working'))) m.set(hero.id, l);
     }
+    for (const w of heroWork) m.set(w.slot === 1 ? w.hero.id : echoUnitId(w.hero.id, w.l.id), w.l);
     return m;
-  }, [live, allAgents]);
+  }, [live, runHero, heroWork]);
+
+  const heroOfRun = useMemo(() => new Map([...runHero].map(([runId, h]) => [runId, h.id])), [runHero]);
 
   const employment = useMemo(() => {
     const m = new Map<string, Employment>();
     const projects = state?.projects ?? [];
     const now = Date.now();
-    // session heroes: the newest live session that belongs to a labor, else the newest session there in the past day
-    for (const g of (state?.config.guild ?? []).filter((x) => x.session)) {
-      const id = allAgents.find((a) => a.name.toLowerCase() === g.name.toLowerCase())?.id;
-      if (!id) continue;
-      // a session works in its own folder: that wins; the prompt only helps when the folder belongs to no labor
-      // (prompts often mention other projects, e.g. "why is themis always on example-app?" asked from the ARGUS folder)
-      const liveHit = liveSessions
-        .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) ?? laborForWork(undefined, s.prompt ?? '', projects) }))
-        .find((x) => x.p);
-      if (liveHit) {
-        m.set(id, { projectId: liveHit.p!.id, state: 'working', task: liveHit.s.task ?? 'Working in the session', step: liveHit.s.lastAction, at: liveHit.s.lastAt });
-        continue;
+    // the session hero: the live session in his slot, else the newest session on a labor in the past day
+    // (his Fires: each its own live session, and only while it lives)
+    if (sessionHero) {
+      const id = allAgents.find((a) => a.name.toLowerCase() === sessionHero.name.toLowerCase())?.id;
+      for (const { s, p, slot } of sessionWork) {
+        const unitId = slot === 1 ? id : fireUnitId(sessionHero.name, s.id);
+        if (unitId) m.set(unitId, { projectId: p.id, state: 'working', task: s.task ?? 'Working in the session', step: s.lastAction, at: s.lastAt });
       }
-      const past = (telemetry?.sessions ?? [])
-        .filter((s) => now - new Date(s.last).getTime() < LAST_EMPLOYED_MS)
-        .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) }))
-        .find((x) => x.p);
-      if (past) m.set(id, { projectId: past.p!.id, state: 'last', task: `${past.s.sessions} session${past.s.sessions === 1 ? '' : 's'} here`, at: past.s.last });
+      if (id && !m.has(id)) {
+        const past = (telemetry?.sessions ?? [])
+          .filter((s) => now - new Date(s.last).getTime() < LAST_EMPLOYED_MS)
+          .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) }))
+          .find((x) => x.p);
+        if (past) m.set(id, { projectId: past.p!.id, state: 'last', task: `${past.s.sessions} session${past.s.sessions === 1 ? '' : 's'} here`, at: past.s.last });
+      }
     }
-    for (const a of units.agents) {
+    // numbered echoes: each beside its own run's labor
+    for (const { hero, l, p, slot } of heroWork) {
+      if (slot > 1 && p) m.set(echoUnitId(hero.id, l.id), { projectId: p.id, state: 'working', task: l.description, step: l.lastAction, startedAt: l.startedAt, at: l.lastAt });
+    }
+    for (const a of runHeroes) {
       const l = liveByHero.get(a.id);
       if (l) {
         const p = laborForWork(l.cwd, l.description, projects);
@@ -307,7 +431,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }
     return m;
-  }, [units.agents, allAgents, liveByHero, liveSessions, telemetry, state]);
+  }, [runHeroes, allAgents, liveByHero, sessionHero, sessionWork, heroWork, telemetry, state]);
 
   const liveByLabor = useMemo(() => {
     const m = new Map<string, LiveSession>();
@@ -336,11 +460,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
-      state, discovered, agents: allAgents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading,
+      state, discovered, agents: allAgents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, online, loading,
       view, setView, openProjectId, openProject, creating, setCreating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
     }),
-    [state, discovered, units, allAgents, telemetry, github, live, liveByHero, liveSessions, liveByLabor, liveByRelic, liveRelics, employment, online, loading, view, setView, openProjectId, creating,
+    [state, discovered, units, allAgents, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, online, loading, view, setView, openProjectId, creating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
   );
 
