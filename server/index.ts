@@ -8,14 +8,14 @@ import { discoverProjects, probePath } from './scan.ts';
 import { CLAUDE_DIR, scanUnits } from './claude.ts';
 import { readTelemetry } from './telemetry.ts';
 import { readLive } from './live.ts';
-import { isPrUrl, prChecks } from './checks.ts';
+import { prChecks } from './checks.ts';
+import { prLinks } from '../shared/github.ts';
 import { fetchGithub } from './github.ts';
 import { ROOT, cached, expandHome, isDir, loadDotEnv, nowIso, pathKey, uid } from './util.ts';
 
 loadDotEnv();
-// ARGUS_* wins; the old TENSHU_* names still work so an existing .env keeps running.
-const PORT = Number(process.env.ARGUS_PORT ?? process.env.TENSHU_PORT ?? 7077);
-const HOST = process.env.ARGUS_HOST ?? process.env.TENSHU_HOST ?? '127.0.0.1'; // local only by default
+const PORT = Number(process.env.ARGUS_PORT ?? 7077);
+const HOST = process.env.ARGUS_HOST ?? '127.0.0.1'; // local only by default
 const STARTED = Date.now();
 
 const app = express();
@@ -142,6 +142,7 @@ app.put(
       if (typeof b.githubUser === 'string') set('githubUser', text(b.githubUser, 60));
       if (typeof b.telemetry === 'boolean') set('telemetry', b.telemetry);
       if (typeof b.bootSequence === 'boolean') set('bootSequence', b.bootSequence);
+      if (typeof b.petitionGreenOnly === 'boolean') set('petitionGreenOnly', b.petitionGreenOnly);
       if (Array.isArray(b.guild))
         set(
           'guild',
@@ -158,7 +159,7 @@ app.put(
       else if (changed.length) log('system', `Forge settings recast: ${changed.join(', ')}`);
     });
     // Only re-index when something that affects scanning changed (a theme switch shouldn't trigger a sweep).
-    if (JSON.stringify(getDb().config) !== before && changed.some((k) => k !== 'theme' && k !== 'bootSequence')) {
+    if (JSON.stringify(getDb().config) !== before && changed.some((k) => k !== 'theme' && k !== 'bootSequence' && k !== 'petitionGreenOnly')) {
       void discovered(true).catch(() => {});
       void units(true).catch(() => {});
       void telemetry(true).catch(() => {});
@@ -565,7 +566,7 @@ app.get(
     const fresh = req.query.refresh === '1';
     const pending = getDb().petitions.filter((p) => p.status === 'pending');
     const entries = await Promise.all(
-      pending.map(async (p) => [p.id, await Promise.all(p.links.filter((l) => isPrUrl(l.url)).map((l) => prChecks(l.url, fresh)))] as const),
+      pending.map(async (p) => [p.id, await Promise.all(prLinks(p.links).map((l) => prChecks(l.url, fresh)))] as const),
     );
     res.json(Object.fromEntries(entries.filter(([, list]) => list.length)));
   }),
@@ -579,7 +580,8 @@ app.patch(
     const b = req.body ?? {};
     // An approval in ARGUS never replaces CI: a petition about a pull request can only be granted once every check passes.
     if (b.status === 'granted' && p.status !== 'granted') {
-      for (const l of p.links.filter((x) => isPrUrl(x.url))) {
+      // every link that is a PR in any form (www., http, casing, /files…), read at its canonical URL
+      for (const l of prLinks(p.links)) {
         const c = await prChecks(l.url, true);
         if (c.state !== 'pass') {
           const why =

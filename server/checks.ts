@@ -1,15 +1,13 @@
 import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import type { PrChecks } from '../shared/types.ts';
+import { canonicalPrUrl } from '../shared/github.ts';
 
 /**
  * CI status of a GitHub pull request, read with the GitHub CLI (`gh pr checks`), which uses the user's own login.
  * ARGUS refuses to grant a petition about a PR until its checks pass: an approval here never replaces CI.
  */
 
-const PR_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/;
-
-export const isPrUrl = (url: string) => PR_URL.test(url);
 
 function ghBinary(): string | undefined {
   for (const p of ['/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/gh']) if (fs.existsSync(p)) return p;
@@ -55,13 +53,20 @@ function run(url: string): Promise<PrChecks> {
   });
 }
 
-const cache = new Map<string, { at: number; value: Promise<PrChecks> }>();
+const cache = new Map<string, { at: number; value: Promise<PrChecks>; state?: PrChecks['state'] }>();
 
-/** Checks for one PR; cached for 60s unless `fresh`. */
-export function prChecks(url: string, fresh = false): Promise<PrChecks> {
+/** How long a reading stays good: 60s, but only 25s while checks are still running, so the UI's 30s poll sees them move. */
+const ttl = (state: PrChecks['state'] | undefined) => (state === 'pending' ? 25_000 : 60_000);
+
+/** Checks for one PR; cached (see `ttl`) unless `fresh`. Any form of a PR link is read as its canonical URL. */
+export function prChecks(link: string, fresh = false): Promise<PrChecks> {
+  const url = canonicalPrUrl(link);
+  if (!url) return Promise.resolve({ url: link, state: 'unknown', checks: [], error: 'not a GitHub pull request link' });
   const hit = cache.get(url);
-  if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.value;
+  if (!fresh && hit && Date.now() - hit.at < ttl(hit.state)) return hit.value;
   const value = run(url);
-  cache.set(url, { at: Date.now(), value });
+  const entry: { at: number; value: Promise<PrChecks>; state?: PrChecks['state'] } = { at: Date.now(), value };
+  void value.then((v) => (entry.state = v.state));
+  cache.set(url, entry);
   return value;
 }

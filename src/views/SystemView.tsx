@@ -37,6 +37,7 @@ export function SystemView() {
     githubUser: c.githubUser,
     telemetry: c.telemetry,
     bootSequence: c.bootSequence,
+    petitionGreenOnly: c.petitionGreenOnly !== false,
     guild: (c.guild ?? []).map((g) => `${g.name}: ${g.role}${g.session ? ' (session)' : ''}`).join('\n'),
   });
   type Form = ReturnType<typeof fromCfg>;
@@ -83,6 +84,7 @@ export function SystemView() {
       githubUser: f.githubUser,
       telemetry: f.telemetry,
       bootSequence: f.bootSequence,
+      petitionGreenOnly: f.petitionGreenOnly,
       guild: lines(f.guild).map((l) => {
         const [name, ...rest] = l.split(':');
         const role = rest.join(':').trim();
@@ -188,6 +190,12 @@ export function SystemView() {
             hint="Read ~/.claude/projects transcripts locally to count hero and relic use. Nothing leaves this machine."
           />
           <Toggle on={f.bootSequence} onChange={(v) => set('bootSequence', v)} label="Opening rite" hint="Play the realm intro and Argus waking up, once per browser session." />
+          <Toggle
+            on={f.petitionGreenOnly}
+            onChange={(v) => set('petitionGreenOnly', v)}
+            label="Petition me only when CI is green"
+            hint="A petition about a pull request waits at the gate until every check passes, then asks for review. Granting always needs green CI, whatever this says."
+          />
           <div className="commit-bar">
             <span className={cx('commit-state mono', phase, dirty && phase === 'idle' && 'dirty')}>
               {phase === 'saving' && '❧ striking the anvil…'}

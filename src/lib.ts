@@ -128,3 +128,79 @@ export function sessionHeroName(state: { config: { guild?: { name: string; sessi
   const g = state?.config.guild?.find((x) => x.session);
   return g ? g.name.charAt(0).toUpperCase() + g.name.slice(1) : 'Claude session';
 }
+
+/** 1 → I, 2 → II, 14 → XIV. Used to number the Fires of Prometheus. */
+export function roman(n: number): string {
+  const table: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [v, s] of table) for (; n >= v; n -= v) out += s;
+  return out;
+}
+
+/** Unit id of a Fire: another live main session, shown beside the session hero (see `allAgents` in store.tsx). */
+export function fireUnitId(heroName: string, sessionId: string): string {
+  return `session:${heroName}:fire:${sessionId}`;
+}
+
+/** Whether a unit is a Fire of the session hero (a second, third… live main session). */
+export function isFire(unitId: string): boolean {
+  return unitId.startsWith('session:') && unitId.includes(':fire:');
+}
+
+/** One sticky slot: its number (1 = the hero himself, 2+ a copy) and when its session or run was last seen at work. */
+export interface Slot {
+  n: number;
+  seen: number;
+}
+
+/**
+ * Sticky slots for one hero's simultaneous work (live sessions for the session hero, working runs for any other).
+ * Slot 1 is the hero himself; 2, 3… are his copies (Fires of Prometheus, or numbered echoes "themis · II").
+ * `slots` (id → slot) is kept across polls and updated in place:
+ *   - an id in `live` (at work on a labor now) refreshes its `seen`;
+ *   - an id not in `live` keeps its slot, reserved, for `graceMs` after it was last seen (a session between turns is
+ *     not listed as live): its number isn't given to anyone else; after that it is released;
+ *   - the hero is never idle while a copy works: whenever any id is live and slot 1 is free or only reserved, the
+ *     lowest-numbered live id takes slot 1 (swapping numbers with the reserved holder, if any), or, if no live id holds
+ *     a slot yet, the reserved holder moves to the lowest free number from 2 so a new id can take 1;
+ *   - nobody else ever moves: a live slot-1 holder keeps it, live copies keep their numbers;
+ *   - each id in `live` without a slot takes the lowest free number, in the order given.
+ * So a former holder that resumes while someone else holds slot 1 comes back as a copy, or as the hero again if
+ * nobody else is live by then. With `graceMs = 0` nothing is ever reserved, so when slot 1 ends the lowest remaining
+ * copy steps up. Calling it again with the same input gives the same numbers.
+ */
+export function stickySlots(slots: Map<string, Slot>, live: string[], now: number, graceMs = 0): void {
+  const liveSet = new Set(live);
+  for (const id of live) {
+    const s = slots.get(id);
+    if (s) s.seen = now;
+  }
+  for (const [id, s] of [...slots]) if (!liveSet.has(id) && now - s.seen > graceMs) slots.delete(id);
+  const lowestFree = (from: number) => {
+    const taken = new Set([...slots.values()].map((s) => s.n));
+    let n = from;
+    while (taken.has(n)) n++;
+    return n;
+  };
+  const first = [...slots].find(([, s]) => s.n === 1);
+  if (live.length && !(first && liveSet.has(first[0]))) {
+    const lowestLive = [...slots].filter(([id]) => liveSet.has(id)).map(([, s]) => s).sort((a, b) => a.n - b.n)[0];
+    if (first) first[1].n = lowestLive ? lowestLive.n : lowestFree(2);
+    if (lowestLive) lowestLive.n = 1;
+  }
+  for (const id of live) {
+    if (!slots.has(id)) slots.set(id, { n: lowestFree(1), seen: now });
+  }
+}
+
+/** Unit id of a numbered echo: a hero's second, third… working run at the same time. */
+export function echoUnitId(heroId: string, runId: string): string {
+  return `echo:${heroId}:${runId}`;
+}
+
+export function isEcho(unitId: string): boolean {
+  return unitId.startsWith('echo:');
+}
+
+/** A GitHub pull request link in any form: petitions that carry one are gated on its CI. Same matcher as the server. */
+export { isPrUrl as isPrLink } from '../shared/github.ts';

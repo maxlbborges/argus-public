@@ -19,7 +19,7 @@ export function useSignalsFor() {
 }
 
 function ProjectCard({ p }: { p: Project }) {
-  const { state, openProject, liveByLabor } = useStore();
+  const { state, openProject, liveByLabor, sessionNames } = useStore();
   const live = liveByLabor.get(p.id);
   const sig = useSignalsFor()(p);
   const pr = progress(p);
@@ -36,7 +36,7 @@ function ProjectCard({ p }: { p: Project }) {
       {live && (
         <div className="live-line mono ellipsis">
           <span className="live-dot" aria-hidden />
-          {sessionHeroName(state)} at work · {live.prompt ?? live.lastAction ?? 'working'}
+          {sessionNames.get(live.id) ?? sessionHeroName(state)} at work · {live.task ?? live.lastAction ?? 'working'}
         </div>
       )}
       <p className="pcard-desc clamp-2">{p.description || <span className="faint">No tale told yet.</span>}</p>

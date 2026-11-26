@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AgentUnit, Project, SkillUnit } from '../../shared/types.ts';
 import { useStore } from '../store.tsx';
-import { ago, cx, PRIO_WEIGHT, progress, sessionHeroName } from '../lib.ts';
+import { ago, cx, isFire, PRIO_WEIGHT, progress, sessionHeroName } from '../lib.ts';
 
 const W = 900;
 const H = 560;
@@ -71,7 +71,7 @@ function HeroDoing({ u }: { u: Unit }) {
 }
 
 export function Topology({ showShared = false }: { showShared?: boolean }) {
-  const { state, agents, skills, openProject, liveByHero, liveByLabor, liveByRelic, employment } = useStore();
+  const { state, agents, skills, openProject, liveByHero, liveByLabor, liveByRelic, employment, sessionNames } = useStore();
   const [hover, setHover] = useState<string | null>(null);
 
   const graph = useMemo(() => {
@@ -216,7 +216,7 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
             <g
               key={u.id}
               transform={`translate(${u.x},${u.y})`}
-              className={cx('unode', u.u.kind, u.hot && 'hot', ((liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || liveByRelic.has(u.id)) && 'live', dim(u.id) && 'faded')}
+              className={cx('unode', u.u.kind, isFire(u.id) && 'fire', u.hot && 'hot', ((liveByHero.get(u.id)?.status === 'working' || employment.get(u.id)?.state === 'working') || liveByRelic.has(u.id)) && 'live', dim(u.id) && 'faded')}
               onMouseEnter={() => setHover(u.id)}
             >
               {/* only live work pulses; recent use is a quiet outline */}
@@ -309,13 +309,13 @@ export function Topology({ showShared = false }: { showShared?: boolean }) {
               <div className="mono dim tip-meta">
                 {hovered.p.status.toUpperCase()} · {hovered.p.priority.toUpperCase()} · {progress(hovered.p).done}/{progress(hovered.p).total} trials
               </div>
-              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ {sessionHeroName(state)} at work · {liveByLabor.get(hovered.p.id)!.prompt ?? liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
+              {liveByLabor.has(hovered.p.id) && <div className="tip-next">⚡ {sessionNames.get(liveByLabor.get(hovered.p.id)!.id) ?? sessionHeroName(state)} at work · {liveByLabor.get(hovered.p.id)!.task ?? liveByLabor.get(hovered.p.id)!.lastAction ?? 'working'}</div>}
               {hovered.p.nextAction && <div className="tip-next">❧ {hovered.p.nextAction}</div>}
             </>
           ) : (
             <>
               <div className="label red">
-                {hovered.u.kind === 'agent' ? 'HERO' : 'RELIC'} · {hovered.u.scope}
+                {hovered.u.kind === 'agent' ? (isFire(hovered.u.id) ? '🔥 FIRE' : 'HERO') : 'RELIC'} · {hovered.u.scope}
                 {hovered.u.owner ? `:${hovered.u.owner}` : ''}
               </div>
               <div className="tip-name">{hovered.u.name}</div>

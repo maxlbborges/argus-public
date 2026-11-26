@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store.tsx';
 import { NAV } from './Shell.tsx';
-import { cx, fuzzy } from '../lib.ts';
+import { cx, fuzzy, isEcho } from '../lib.ts';
 import { THEMES } from '../../shared/types.ts';
 import { IconArrow } from './Icons.tsx';
 
@@ -37,7 +37,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     for (const p of state?.projects ?? []) {
       cmds.push({ id: `p-${p.id}`, group: 'Labor', label: p.name, hint: p.codename, run: () => { setView('operations'); openProject(p.id); } });
     }
-    for (const a of agents) cmds.push({ id: `a-${a.id}`, group: 'Hero', label: a.name, hint: a.scope, run: () => setView('agents') });
+    for (const a of agents.filter((x) => !isEcho(x.id))) cmds.push({ id: `a-${a.id}`, group: 'Hero', label: a.name, hint: a.scope, run: () => setView('agents') });
     for (const s of skills) cmds.push({ id: `s-${s.id}`, group: 'Relic', label: s.name, hint: s.scope, run: () => setView('skills') });
     return cmds;
   }, [state, agents, skills, setView, openProject, setCreating, rescanAll, setTheme]);

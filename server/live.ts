@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { LiveAgent, LiveRelic, LiveSession, LiveState } from '../shared/types.ts';
 import { CLAUDE_DIR } from './claude.ts';
+import { taskSummary } from './summary.ts';
 import { readDirSafe } from './util.ts';
 
 /**
@@ -101,7 +102,7 @@ export function relicsIn(tail: string, since: number, where: string): LiveRelic[
   return out;
 }
 
-/** First line of the newest thing the user typed into a session (skipping tool results and system notes). */
+/** The newest thing the user typed into a session (skipping tool results and system notes), capped at 4000 chars. */
 function lastPrompt(tail: string): string | undefined {
   const lines = tail.split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -115,7 +116,7 @@ function lastPrompt(tail: string): string | undefined {
       for (const t of texts) {
         const first = t.trim().split('\n')[0]!.trim();
         if (!first || first.startsWith('<') || first.startsWith('[') || /^caveat:/i.test(first)) continue;
-        return first.slice(0, 140);
+        return t.trim().slice(0, 4000);
       }
     } catch {
       /* cut line */
@@ -169,6 +170,31 @@ function lastCwd(tail: string): string | undefined {
   }
 }
 
+/** A run's folder never changes: once found it is kept per transcript, so the big read below happens at most once. */
+const cwdFound = new Map<string, string>();
+/** Transcripts whose first MB had no cwd → their size then; only read again if a still-short file has grown. */
+const cwdMissed = new Map<string, number>();
+const CWD_SCAN_BYTES = 1024 * 1024;
+
+async function runCwd(transcript: string, size: number, head: string, tail: string): Promise<string | undefined> {
+  const known = cwdFound.get(transcript);
+  if (known) return known;
+  let cwd = lastCwd(head) ?? lastCwd(tail);
+  if (!cwd) {
+    const missedAt = cwdMissed.get(transcript);
+    const worthAnotherLook = missedAt === undefined || (missedAt < CWD_SCAN_BYTES && size !== missedAt);
+    if (!worthAnotherLook) return undefined;
+    cwd = lastCwd(await readSlice(transcript, 'head', CWD_SCAN_BYTES));
+    if (!cwd) {
+      cwdMissed.set(transcript, size);
+      return undefined;
+    }
+  }
+  cwdFound.set(transcript, cwd);
+  cwdMissed.delete(transcript);
+  return cwd;
+}
+
 /** Everything at work: subagents, live sessions, relics in use. */
 export async function readLive(): Promise<LiveState> {
   const now = Date.now();
@@ -193,8 +219,9 @@ export async function readLive(): Promise<LiveState> {
       const turn = turnState(tail);
       if (cwd && turn.working && turn.at && now - new Date(turn.at).getTime() <= SESSION_STALE_MS) {
         // long tool output can push the last request far back; look further only when the short tail doesn't have it
-        const prompt = lastPrompt(tail) ?? lastPrompt(await readSlice(file, 'tail', 4 * 1024 * 1024));
-        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: turn.at, lastAction: lastAction(tail), prompt });
+        const request = lastPrompt(tail) ?? lastPrompt(await readSlice(file, 'tail', 4 * 1024 * 1024));
+        const prompt = request?.split('\n')[0]!.trim().slice(0, 140);
+        sessions.push({ id: f.name.replace(/\.jsonl$/, ''), cwd, lastAt: turn.at, lastAction: lastAction(tail), prompt, task: taskSummary(request) });
       }
       relics.push(...relicsIn(tail, now - RELIC_LIVE_MS, cwd ?? ''));
     }
@@ -222,8 +249,9 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
         const id = f.name.slice(0, -'.meta.json'.length);
         const transcript = path.join(subDir, `${id}.jsonl`);
         let lastMs: number;
+        let size: number;
         try {
-          lastMs = (await fs.promises.stat(transcript)).mtimeMs;
+          ({ mtimeMs: lastMs, size } = await fs.promises.stat(transcript));
         } catch {
           continue;
         }
@@ -237,7 +265,9 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
         const status = meta.finished ? 'returned' : 'working';
         if (status === 'working' && age > STALE_MS) continue;
         if (status === 'returned' && age > RETURNED_MS) continue;
-        const [head, tail] = await Promise.all([readSlice(transcript, 'head', 4096), readSlice(transcript, 'tail', 96 * 1024)]);
+        // the first line holds the whole task prompt and its "cwd" comes after it, so a few KB is often not enough
+        const [head, tail] = await Promise.all([readSlice(transcript, 'head', 64 * 1024), readSlice(transcript, 'tail', 96 * 1024)]);
+        const cwd = await runCwd(transcript, size, head, tail);
         if (status === 'working') relics.push(...relicsIn(tail, since, String(meta.agentType ?? '')));
         out.push({
           id: `${sess.name}/${id}`,
@@ -247,7 +277,7 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
           startedAt: firstTimestamp(head),
           lastAt: new Date(lastMs).toISOString(),
           lastAction: lastAction(tail),
-          cwd: lastCwd(head),
+          cwd,
         });
       }
     }

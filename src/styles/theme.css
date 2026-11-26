@@ -86,6 +86,12 @@
   --red-dim: rgb(var(--acc) / 0.16);
   --red-glow: 0 0 14px rgb(var(--acc-hot) / 0.3);
   --hl-c: rgb(var(--hl));
+  /* ember: the Fires of Prometheus (extra live main sessions). Fire is fire in every theme. */
+  --ember: 240 136 58;
+  --ember-c: rgb(var(--ember));
+  /* blood: the danger action (deny a petition whose CI failed), the same in every theme */
+  --blood: 178 52 38;
+  --blood-c: rgb(var(--blood));
 
   --amber: rgb(var(--warn));
   --cyan: rgb(var(--ok));
@@ -329,6 +335,17 @@ a {
   padding: 0 10px;
   font-size: 11px;
   --c: 6px;
+}
+.btn.deny-hot {
+  background: var(--blood-c);
+  color: var(--white);
+  box-shadow: 0 0 14px rgb(var(--blood) / 0.35);
+}
+.btn.deny-hot::before {
+  background: rgb(var(--blood) / 0.85);
+}
+.btn.deny-hot:hover::before {
+  background: var(--blood-c);
 }
 .btn.danger:hover {
   background: var(--red-hot);
