@@ -27,6 +27,7 @@ export const DEFAULT_CONFIG: Config = {
     { name: 'hephaestus', role: 'Forge' },
     { name: 'atlas', role: 'Infrastructure' },
   ],
+  petitionGreenOnly: true,
 };
 
 function emptyDb(): DbShape {
@@ -57,6 +58,8 @@ function migrateConfig(raw: Record<string, unknown>): Partial<Config> {
   delete c.corpName;
   delete c.corpJp;
   if (!THEME_IDS.includes(c.theme as Config['theme'])) c.theme = DEFAULT_THEME;
+  // configs from before the CI-green rule: it starts ON
+  if (typeof c.petitionGreenOnly !== 'boolean') c.petitionGreenOnly = DEFAULT_CONFIG.petitionGreenOnly;
   return c as Partial<Config>;
 }
 

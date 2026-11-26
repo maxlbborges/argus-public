@@ -69,6 +69,11 @@ export interface Config {
    * They live in ~/.claude/agents; ARGUS places each under the labor it is employed on.
    */
   guild: GuildHero[];
+  /**
+   * Petition me only when CI is green: a pending petition about a pull request whose checks aren't all passing waits
+   * "held at the gate" instead of asking for review, and enters the queue when they turn green. Grant stays gated either way.
+   */
+  petitionGreenOnly: boolean;
 }
 
 export interface GuildHero {

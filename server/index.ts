@@ -142,6 +142,7 @@ app.put(
       if (typeof b.githubUser === 'string') set('githubUser', text(b.githubUser, 60));
       if (typeof b.telemetry === 'boolean') set('telemetry', b.telemetry);
       if (typeof b.bootSequence === 'boolean') set('bootSequence', b.bootSequence);
+      if (typeof b.petitionGreenOnly === 'boolean') set('petitionGreenOnly', b.petitionGreenOnly);
       if (Array.isArray(b.guild))
         set(
           'guild',
@@ -158,7 +159,7 @@ app.put(
       else if (changed.length) log('system', `Forge settings recast: ${changed.join(', ')}`);
     });
     // Only re-index when something that affects scanning changed (a theme switch shouldn't trigger a sweep).
-    if (JSON.stringify(getDb().config) !== before && changed.some((k) => k !== 'theme' && k !== 'bootSequence')) {
+    if (JSON.stringify(getDb().config) !== before && changed.some((k) => k !== 'theme' && k !== 'bootSequence' && k !== 'petitionGreenOnly')) {
       void discovered(true).catch(() => {});
       void units(true).catch(() => {});
       void telemetry(true).catch(() => {});

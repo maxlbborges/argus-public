@@ -55,13 +55,18 @@ function run(url: string): Promise<PrChecks> {
   });
 }
 
-const cache = new Map<string, { at: number; value: Promise<PrChecks> }>();
+const cache = new Map<string, { at: number; value: Promise<PrChecks>; state?: PrChecks['state'] }>();
 
-/** Checks for one PR; cached for 60s unless `fresh`. */
+/** How long a reading stays good: 60s, but only 25s while checks are still running, so the UI's 30s poll sees them move. */
+const ttl = (state: PrChecks['state'] | undefined) => (state === 'pending' ? 25_000 : 60_000);
+
+/** Checks for one PR; cached (see `ttl`) unless `fresh`. */
 export function prChecks(url: string, fresh = false): Promise<PrChecks> {
   const hit = cache.get(url);
-  if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.value;
+  if (!fresh && hit && Date.now() - hit.at < ttl(hit.state)) return hit.value;
   const value = run(url);
-  cache.set(url, { at: Date.now(), value });
+  const entry: { at: number; value: Promise<PrChecks>; state?: PrChecks['state'] } = { at: Date.now(), value };
+  void value.then((v) => (entry.state = v.state));
+  cache.set(url, entry);
   return value;
 }

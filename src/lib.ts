@@ -147,27 +147,37 @@ export function isFire(unitId: string): boolean {
   return unitId.startsWith('session:') && unitId.includes(':fire:');
 }
 
+/** One sticky slot: its number (1 = the hero himself, 2+ a copy) and when its session or run was last seen at work. */
+export interface Slot {
+  n: number;
+  seen: number;
+}
+
 /**
  * Sticky slots for one hero's simultaneous work (live sessions for the session hero, working runs for any other).
  * Slot 1 is the hero himself; 2, 3… are his copies (Fires of Prometheus, or numbered echoes "themis · II").
  * `slots` (id → slot) is kept across polls and updated in place:
- *   - an id that is no longer in `alive` frees its slot;
- *   - when slot 1 is empty, the lowest copy steps up to it; nobody else ever moves;
- *   - each id in `wanted` without a slot takes the lowest free one, in the order given.
- * Idempotent: calling it again with the same input changes nothing.
+ *   - an id in `live` (at work on a labor now) refreshes its `seen`;
+ *   - an id not in `live` keeps its slot, reserved, for `graceMs` after it was last seen (a session between turns is
+ *     not listed as live): its number isn't given away and nobody is promoted past it; after that it is released;
+ *   - when slot 1 is released, the lowest remaining slot steps up to it; nobody else ever moves;
+ *   - each id in `live` without a slot takes the lowest free number, in the order given.
+ * Calling it again with the same input gives the same numbers.
  */
-export function stickySlots(slots: Map<string, number>, alive: Set<string>, wanted: string[]): void {
-  for (const id of [...slots.keys()]) if (!alive.has(id)) slots.delete(id);
-  if (slots.size && ![...slots.values()].includes(1)) {
-    const [lowest] = [...slots.entries()].sort((a, b) => a[1] - b[1])[0]!;
-    slots.set(lowest, 1);
+export function stickySlots(slots: Map<string, Slot>, live: string[], now: number, graceMs = 0): void {
+  const liveSet = new Set(live);
+  for (const id of live) {
+    const s = slots.get(id);
+    if (s) s.seen = now;
   }
-  for (const id of wanted) {
+  for (const [id, s] of [...slots]) if (!liveSet.has(id) && now - s.seen > graceMs) slots.delete(id);
+  if (slots.size && ![...slots.values()].some((s) => s.n === 1)) [...slots.values()].sort((a, b) => a.n - b.n)[0]!.n = 1;
+  for (const id of live) {
     if (slots.has(id)) continue;
-    const taken = new Set(slots.values());
+    const taken = new Set([...slots.values()].map((s) => s.n));
     let n = 1;
     while (taken.has(n)) n++;
-    slots.set(id, n);
+    slots.set(id, { n, seen: now });
   }
 }
 
@@ -179,3 +189,6 @@ export function echoUnitId(heroId: string, runId: string): string {
 export function isEcho(unitId: string): boolean {
   return unitId.startsWith('echo:');
 }
+
+/** A GitHub pull request link: petitions that carry one are gated on its CI. */
+export const isPrLink = (url: string) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url);

@@ -1016,4 +1016,22 @@
 .pr-check-item.fail, .pr-check-item.cancel { color: var(--red-hot); }
 .pr-check-item.pending { color: var(--amber); }
 .petition-gate { font-size: 11px; color: var(--amber); }
+.petition.ci-failing { border-left-color: var(--blood-c); }
+.pr-check-failed, .pr-check-running { display: flex; flex-wrap: wrap; gap: 4px 12px; flex-basis: 100%; }
+.pr-check-failed .pr-check-item { color: rgb(var(--blood) / 1); filter: brightness(1.35); font-weight: 700; }
+.pr-check-quiet { flex-basis: 100%; }
+.pr-check-quiet summary { cursor: pointer; color: var(--cyan); font-size: 11px; list-style: none; }
+.pr-check-quiet summary::-webkit-details-marker { display: none; }
+.pr-check-quiet summary::before { content: '▸ '; color: var(--ink-dim); }
+.pr-check-quiet[open] summary::before { content: '▾ '; }
+.pr-check-quiet-list { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+/* petitions held at the gate until their PR's CI is green: present, but not asking */
+.held-tray { margin-top: 12px; border-top: 1px dashed var(--edge); padding-top: 10px; display: grid; gap: 10px; }
+.held-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 2px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; text-align: left; min-width: 0; }
+.held-head:hover { color: var(--ink); }
+.held-head .gr { color: var(--hl-c); font-size: 13px; }
+.held-why { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.held-caret { color: var(--ink-dim); width: 10px; }
+.petition.held { opacity: 0.88; border-left-color: var(--ink-faint); background: rgb(var(--paper) / 0.03); }
+.petition.held.ci-failing { border-left-color: var(--blood-c); }
 .ready.recent { color: var(--ink-dim); }

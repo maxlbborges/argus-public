@@ -1,8 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AgentUnit, DiscoveredProject, GithubState, LiveAgent, LiveRelic, LiveSession, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
+import type { AgentUnit, DiscoveredProject, GithubState, LiveAgent, LiveRelic, LiveSession, Petition, PrChecks, SkillUnit, StatePayload, SweepReport, Telemetry, ThemeId } from '../shared/types.ts';
 import { applyTheme, currentTheme } from './theme.ts';
 import { api } from './api.ts';
-import { echoUnitId, fireUnitId, heroForLive, LAST_EMPLOYED_MS, laborForWork, normPath, roman, sessionHeroName, stickySlots } from './lib.ts';
+import { echoUnitId, fireUnitId, heroForLive, isPrLink, LAST_EMPLOYED_MS, laborForWork, normPath, roman, sessionHeroName, stickySlots, type Slot } from './lib.ts';
+
+/** How long a main session's slot (Prometheus, Fire · II…) stays reserved after it was last seen at work: turns end and start again. */
+const SESSION_GRACE_MS = 10 * 60_000;
 
 export type View = 'command' | 'operations' | 'agents' | 'skills' | 'log' | 'system';
 
@@ -49,6 +52,12 @@ interface Store {
   liveRelics: LiveRelic[];
   /** Hero (agent unit id) → where it is employed: working now, just returned, or its last task in the past day. */
   employment: Map<string, Employment>;
+  /** Pending petition id → CI of each pull request it links (polled while any wait). */
+  petitionChecks: Record<string, PrChecks[]>;
+  /** Pending petitions asking for review now: what the badges and tallies count. */
+  reviewPetitions: Petition[];
+  /** Pending petitions held at the gate until their PR's CI is green ("Petition me only when CI is green"). */
+  heldPetitions: Petition[];
   online: boolean;
   loading: { units: boolean; discovered: boolean; github: boolean };
   view: View;
@@ -83,11 +92,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [liveRelics, setLiveRelics] = useState<LiveRelic[]>([]);
   const workingIds = useRef<Set<string>>(new Set());
   /** Live session id → its slot: 1 is the session hero himself, 2+ the number of his Fire. Sticky while the session lives. */
-  const sessionSlots = useRef<Map<string, number>>(new Map());
+  const sessionSlots = useRef<Map<string, Slot>>(new Map());
   /** Hero (agent unit id) → its working runs' slots (live agent id → slot): 1 is the hero, 2+ its numbered echo. */
-  const heroSlots = useRef<Map<string, Map<string, number>>>(new Map());
+  const heroSlots = useRef<Map<string, Map<string, Slot>>>(new Map());
   const petitionsStamp = useRef<string | undefined>(undefined);
   const seenPetitions = useRef<Set<string> | null>(null);
+  /** Pending petitions seen held at the gate with their CI read: when one turns green, its toast says so. */
+  const heldAtGate = useRef<Set<string>>(new Set());
+  const [petitionChecks, setPetitionChecks] = useState<Record<string, PrChecks[]>>({});
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState({ units: false, discovered: false, github: false });
   const [view, setViewRaw] = useState<View>(() => (location.hash.slice(1) as View) || 'command');
@@ -243,24 +255,73 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshState]);
 
-  // A toast for every new petition that arrives while ARGUS is open (not for the ones already there on load).
+  // CI of the pull requests linked from pending petitions: on load, whenever the pending set changes, and every 30s
+  // while any wait. The server caches each PR's reading (25s while checks run, 60s otherwise), so this never hammers gh.
+  const prPendingKey = (state?.petitions ?? [])
+    .filter((p) => p.status === 'pending' && p.links.some((l) => isPrLink(l.url)))
+    .map((p) => p.id)
+    .join(',');
+  useEffect(() => {
+    if (!prPendingKey) return;
+    let stop = false;
+    const load = () => void api.petitionChecks().then((c) => !stop && setPetitionChecks(c)).catch(() => {});
+    load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [prPendingKey]);
+
+  /**
+   * Pending petitions split into the review queue and those held at the gate. With "Petition me only when CI is green"
+   * on, a petition with a linked PR waits at the gate until every linked PR's checks pass (not yet read counts as not
+   * green). Petitions without a PR, and everything when the rule is off, go straight to review.
+   */
+  const { reviewPetitions, heldPetitions } = useMemo(() => {
+    const pending = (state?.petitions ?? []).filter((p) => p.status === 'pending');
+    if (state?.config.petitionGreenOnly === false) return { reviewPetitions: pending, heldPetitions: [] as Petition[] };
+    const green = (p: Petition) => {
+      const c = petitionChecks[p.id];
+      return !!c && c.length > 0 && c.every((x) => x.state === 'pass');
+    };
+    const held = pending.filter((p) => p.links.some((l) => isPrLink(l.url)) && !green(p));
+    return { reviewPetitions: pending.filter((p) => !held.includes(p)), heldPetitions: held };
+  }, [state, petitionChecks]);
+
+  // A toast for every petition that enters the review queue while ARGUS is open: a new one, or a held one whose CI just
+  // turned green. Not for the ones already there on load, and never for a petition still held at the gate.
   useEffect(() => {
     if (!state) return;
-    const ids = new Set(state.petitions.map((p) => p.id));
-    if (seenPetitions.current) {
-      for (const p of state.petitions) {
-        if (p.status === 'pending' && !seenPetitions.current.has(p.id)) toast({ title: `PETITION FROM ${p.from.toUpperCase()}`, body: p.title, tone: 'warn' });
-      }
+    if (!seenPetitions.current) {
+      seenPetitions.current = new Set(state.petitions.map((p) => p.id));
+      return;
     }
-    seenPetitions.current = ids;
-  }, [state, toast]);
+    const seen = seenPetitions.current;
+    // with the rule off nothing is held, and turning it off isn't a release
+    if (state.config.petitionGreenOnly === false) heldAtGate.current.clear();
+    // held with its CI actually read (not merely "not read yet"): its release is worth a toast
+    for (const p of heldPetitions) if (petitionChecks[p.id]) heldAtGate.current.add(p.id);
+    for (const p of reviewPetitions) {
+      const released = heldAtGate.current.delete(p.id);
+      if (released) toast({ title: `PETITION FROM ${p.from.toUpperCase()} · CI GREEN`, body: p.title, tone: 'warn' });
+      else if (!seen.has(p.id)) toast({ title: `PETITION FROM ${p.from.toUpperCase()}`, body: p.title, tone: 'warn' });
+      seen.add(p.id);
+    }
+    // a petition judged while held doesn't keep a stale mark
+    const pendingIds = new Set(heldPetitions.map((p) => p.id));
+    for (const id of [...heldAtGate.current]) if (!pendingIds.has(id)) heldAtGate.current.delete(id);
+    // ids filed and judged between polls, or held now, are remembered so they don't toast as new later
+    for (const p of state.petitions) if (p.status !== 'pending') seen.add(p.id);
+  }, [state, reviewPetitions, heldPetitions, petitionChecks, toast]);
 
   const sessionHero = useMemo(() => (state?.config.guild ?? []).find((g) => g.session), [state]);
 
   /**
    * Every live main session that belongs to a labor, with its sticky slot (see `stickySlots`): slot 1 is the session
-   * hero himself (Prometheus), slot 2 → "Fire of Prometheus · II", 3 → "· III"… A session keeps its slot while it stays
-   * in `liveSessions`; when Prometheus's own session ends, the lowest Fire becomes Prometheus.
+   * hero himself (Prometheus), slot 2 → "Fire of Prometheus · II", 3 → "· III"… A session keeps its slot while it works on a
+   * labor, and for SESSION_GRACE_MS after (between turns it isn't listed, and isn't shown working); when Prometheus's own
+   * slot is released, the lowest Fire becomes Prometheus.
    * (The ref is updated here rather than in an effect so the units appear in the same render; `stickySlots` is
    * idempotent, so a repeated render gives the same slots.)
    */
@@ -272,10 +333,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) ?? laborForWork(undefined, s.prompt ?? '', projects) }))
       .filter((x): x is { s: LiveSession; p: NonNullable<typeof x.p> } => !!x.p);
     const slots = sessionSlots.current;
-    stickySlots(slots, new Set(liveSessions.map((s) => s.id)), hits.map((h) => h.s.id));
+    // only sessions at work on a labor hold a slot as live; one between turns (or off every labor) keeps it reserved
+    // for SESSION_GRACE_MS, so names don't swap each time a turn ends
+    stickySlots(slots, hits.map((h) => h.s.id), Date.now(), SESSION_GRACE_MS);
     return hits
       .filter((h) => slots.has(h.s.id))
-      .map((h) => ({ ...h, slot: slots.get(h.s.id)! }))
+      .map((h) => ({ ...h, slot: slots.get(h.s.id)!.n }))
       .sort((a, b) => a.slot - b.slot);
   }, [liveSessions, state]);
 
@@ -319,10 +382,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const id of [...all.keys()]) if (!byHero.has(id)) all.delete(id);
     const out: { hero: AgentUnit; l: LiveAgent; p: ReturnType<typeof laborForWork>; slot: number }[] = [];
     for (const [heroId, { hero, runs }] of byHero) {
-      const slots = all.get(heroId) ?? new Map<string, number>();
+      const slots = all.get(heroId) ?? new Map<string, Slot>();
       all.set(heroId, slots);
-      stickySlots(slots, new Set(runs.map((r) => r.l.id)), runs.filter((r) => r.p).map((r) => r.l.id));
-      for (const r of runs) if (slots.has(r.l.id)) out.push({ hero, ...r, slot: slots.get(r.l.id)! });
+      // a run that finished is done for good: no grace, its echo's number frees at once
+      stickySlots(slots, runs.filter((r) => r.p).map((r) => r.l.id), Date.now());
+      for (const r of runs) if (slots.has(r.l.id)) out.push({ hero, ...r, slot: slots.get(r.l.id)!.n });
     }
     return out.sort((a, b) => a.hero.name.localeCompare(b.hero.name) || a.slot - b.slot);
   }, [live, runHero, state]);
@@ -460,11 +524,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
-      state, discovered, agents: allAgents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, online, loading,
+      state, discovered, agents: allAgents, skills: units.skills, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, petitionChecks, reviewPetitions, heldPetitions, online, loading,
       view, setView, openProjectId, openProject, creating, setCreating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast,
     }),
-    [state, discovered, units, allAgents, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, online, loading, view, setView, openProjectId, creating,
+    [state, discovered, units, allAgents, telemetry, github, live, liveByHero, liveSessions, liveByLabor, sessionNames, copies, heroOfRun, liveByRelic, liveRelics, employment, petitionChecks, reviewPetitions, heldPetitions, online, loading, view, setView, openProjectId, creating,
       refreshState, refreshDiscovered, refreshUnits, refreshGithub, rescanAll, act, theme, setTheme, toasts, toast],
   );
 

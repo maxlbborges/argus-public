@@ -24,13 +24,14 @@ export const VIEW_META: Record<View, { title: string; gr: string; sub: string }>
 };
 
 export function Rail() {
-  const { view, setView, state, live, liveByLabor, liveByRelic, employment } = useStore();
+  const { view, setView, state, live, liveByLabor, liveByRelic, employment, reviewPetitions } = useStore();
   const counts = useMemo(() => {
     const active = state?.projects.filter((p) => p.status === 'active').length ?? 0;
     const working = Math.max(live.filter((l) => l.status === 'working').length, [...employment.values()].filter((e) => e.state === 'working').length);
-    const petitions = state?.petitions.filter((p) => p.status === 'pending').length ?? 0;
+    // petitions held at the gate (CI not green yet) aren't asking for review, so they don't count
+    const petitions = reviewPetitions.length;
     return { command: petitions, operations: active, agents: working, skills: liveByRelic.size } as Partial<Record<View, number>>;
-  }, [state, live, liveByRelic, employment]);
+  }, [state, live, liveByRelic, employment, reviewPetitions]);
   return (
     <nav className="rail">
       <div className="rail-emblem" title={`A ${state?.config.realm ?? ''} work`}>
@@ -80,8 +81,8 @@ function Clock() {
 
 /** Pending petitions, always visible in the top bar; click to go to the Agora where they wait. */
 function PetitionBell() {
-  const { state, setView } = useStore();
-  const n = state?.petitions.filter((p) => p.status === 'pending').length ?? 0;
+  const { setView, reviewPetitions } = useStore();
+  const n = reviewPetitions.length;
   if (!n) return null;
   return (
     <button className="petition-bell" onClick={() => setView('command')} title="Petitions awaiting your judgment">

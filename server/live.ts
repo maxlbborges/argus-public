@@ -170,6 +170,31 @@ function lastCwd(tail: string): string | undefined {
   }
 }
 
+/** A run's folder never changes: once found it is kept per transcript, so the big read below happens at most once. */
+const cwdFound = new Map<string, string>();
+/** Transcripts whose first MB had no cwd → their size then; only read again if a still-short file has grown. */
+const cwdMissed = new Map<string, number>();
+const CWD_SCAN_BYTES = 1024 * 1024;
+
+async function runCwd(transcript: string, size: number, head: string, tail: string): Promise<string | undefined> {
+  const known = cwdFound.get(transcript);
+  if (known) return known;
+  let cwd = lastCwd(head) ?? lastCwd(tail);
+  if (!cwd) {
+    const missedAt = cwdMissed.get(transcript);
+    const worthAnotherLook = missedAt === undefined || (missedAt < CWD_SCAN_BYTES && size !== missedAt);
+    if (!worthAnotherLook) return undefined;
+    cwd = lastCwd(await readSlice(transcript, 'head', CWD_SCAN_BYTES));
+    if (!cwd) {
+      cwdMissed.set(transcript, size);
+      return undefined;
+    }
+  }
+  cwdFound.set(transcript, cwd);
+  cwdMissed.delete(transcript);
+  return cwd;
+}
+
 /** Everything at work: subagents, live sessions, relics in use. */
 export async function readLive(): Promise<LiveState> {
   const now = Date.now();
@@ -224,8 +249,9 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
         const id = f.name.slice(0, -'.meta.json'.length);
         const transcript = path.join(subDir, `${id}.jsonl`);
         let lastMs: number;
+        let size: number;
         try {
-          lastMs = (await fs.promises.stat(transcript)).mtimeMs;
+          ({ mtimeMs: lastMs, size } = await fs.promises.stat(transcript));
         } catch {
           continue;
         }
@@ -241,7 +267,7 @@ export async function readLiveAgents(relics: LiveRelic[] = [], since = 0): Promi
         if (status === 'returned' && age > RETURNED_MS) continue;
         // the first line holds the whole task prompt and its "cwd" comes after it, so a few KB is often not enough
         const [head, tail] = await Promise.all([readSlice(transcript, 'head', 64 * 1024), readSlice(transcript, 'tail', 96 * 1024)]);
-        const cwd = lastCwd(head) ?? lastCwd(tail) ?? lastCwd(await readSlice(transcript, 'head', 1024 * 1024));
+        const cwd = await runCwd(transcript, size, head, tail);
         if (status === 'working') relics.push(...relicsIn(tail, since, String(meta.agentType ?? '')));
         out.push({
           id: `${sess.name}/${id}`,
