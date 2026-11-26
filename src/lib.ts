@@ -159,10 +159,15 @@ export interface Slot {
  * `slots` (id → slot) is kept across polls and updated in place:
  *   - an id in `live` (at work on a labor now) refreshes its `seen`;
  *   - an id not in `live` keeps its slot, reserved, for `graceMs` after it was last seen (a session between turns is
- *     not listed as live): its number isn't given away and nobody is promoted past it; after that it is released;
- *   - when slot 1 is released, the lowest remaining slot steps up to it; nobody else ever moves;
+ *     not listed as live): its number isn't given to anyone else; after that it is released;
+ *   - the hero is never idle while a copy works: whenever any id is live and slot 1 is free or only reserved, the
+ *     lowest-numbered live id takes slot 1 (swapping numbers with the reserved holder, if any), or, if no live id holds
+ *     a slot yet, the reserved holder moves to the lowest free number from 2 so a new id can take 1;
+ *   - nobody else ever moves: a live slot-1 holder keeps it, live copies keep their numbers;
  *   - each id in `live` without a slot takes the lowest free number, in the order given.
- * Calling it again with the same input gives the same numbers.
+ * So a former holder that resumes while someone else holds slot 1 comes back as a copy, or as the hero again if
+ * nobody else is live by then. With `graceMs = 0` nothing is ever reserved, so when slot 1 ends the lowest remaining
+ * copy steps up. Calling it again with the same input gives the same numbers.
  */
 export function stickySlots(slots: Map<string, Slot>, live: string[], now: number, graceMs = 0): void {
   const liveSet = new Set(live);
@@ -171,13 +176,20 @@ export function stickySlots(slots: Map<string, Slot>, live: string[], now: numbe
     if (s) s.seen = now;
   }
   for (const [id, s] of [...slots]) if (!liveSet.has(id) && now - s.seen > graceMs) slots.delete(id);
-  if (slots.size && ![...slots.values()].some((s) => s.n === 1)) [...slots.values()].sort((a, b) => a.n - b.n)[0]!.n = 1;
-  for (const id of live) {
-    if (slots.has(id)) continue;
+  const lowestFree = (from: number) => {
     const taken = new Set([...slots.values()].map((s) => s.n));
-    let n = 1;
+    let n = from;
     while (taken.has(n)) n++;
-    slots.set(id, { n, seen: now });
+    return n;
+  };
+  const first = [...slots].find(([, s]) => s.n === 1);
+  if (live.length && !(first && liveSet.has(first[0]))) {
+    const lowestLive = [...slots].filter(([id]) => liveSet.has(id)).map(([, s]) => s).sort((a, b) => a.n - b.n)[0];
+    if (first) first[1].n = lowestLive ? lowestLive.n : lowestFree(2);
+    if (lowestLive) lowestLive.n = 1;
+  }
+  for (const id of live) {
+    if (!slots.has(id)) slots.set(id, { n: lowestFree(1), seen: now });
   }
 }
 

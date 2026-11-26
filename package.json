@@ -10,7 +10,8 @@
     "dev:ui": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "start": "cross-env NODE_ENV=production tsx server/index.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test 'src/**/*.test.ts' 'server/**/*.test.ts' 'shared/**/*.test.ts'"
   },
   "dependencies": {
     "@fontsource/cinzel": "5.3.0",

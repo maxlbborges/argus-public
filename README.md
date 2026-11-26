@@ -29,6 +29,7 @@ npm run dev          # API on :7077 + UI on :5177 (hot reload)
 
 npm run build        # production bundle
 npm start            # API + built UI together on http://localhost:7077
+npm test             # unit tests (node:test via tsx, src/**/*.test.ts)
 ```
 
 ## Views

@@ -331,8 +331,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /**
    * Every live main session that belongs to a labor, with its sticky slot (see `stickySlots`): slot 1 is the session
    * hero himself (Prometheus), slot 2 → "Fire of Prometheus · II", 3 → "· III"… A session keeps its slot while it works on a
-   * labor, and for SESSION_GRACE_MS after (between turns it isn't listed, and isn't shown working); when Prometheus's own
-   * slot is released, the lowest Fire becomes Prometheus.
+   * labor, and for SESSION_GRACE_MS after (between turns it isn't listed, and isn't shown working). Prometheus is never
+   * idle while a Fire works: once his session stops (or ends its turn), the lowest live Fire, or a new session, becomes
+   * Prometheus, and the old one keeps a reserved Fire number in case it resumes.
    * (The ref is updated here rather than in an effect so the units appear in the same render; `stickySlots` is
    * idempotent, so a repeated render gives the same slots.)
    */
@@ -344,8 +345,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) ?? laborForWork(undefined, s.prompt ?? '', projects) }))
       .filter((x): x is { s: LiveSession; p: NonNullable<typeof x.p> } => !!x.p);
     const slots = sessionSlots.current;
-    // only sessions at work on a labor hold a slot as live; one between turns (or off every labor) keeps it reserved
-    // for SESSION_GRACE_MS, so names don't swap each time a turn ends
+    // only sessions at work on a labor hold a slot as live; one between turns (or off every labor) keeps a number
+    // reserved for SESSION_GRACE_MS, so Fires don't renumber each time a turn ends (slot 1 still goes to whoever works)
     stickySlots(slots, hits.map((h) => h.s.id), Date.now(), SESSION_GRACE_MS);
     return hits
       .filter((h) => slots.has(h.s.id))
