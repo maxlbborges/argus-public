@@ -70,6 +70,13 @@
  *      Any other Content-Type (text/plain, form-urlencoded, multipart), or a body with no Content-Type, gets 415,
  *      even with a valid token, before any handler runs. Bodyless POSTs with no Content-Type (e.g. /api/sweep) are allowed.
  *   8. JSON bodies over the size limit (keep it at 1mb or less) get 413, not 500, with no side effects.
+ *
+ * Round 2 (gaps from the mutation run):
+ *   - Host suffix tricks (127.0.0.1.nip.io:<port>, localhost.:<port>, x.localhost:<port>) get 403.
+ *   - /api/health is exempt by exact match only: /api/healthz, /api/health/x and POST /api/health need the token.
+ *   - X-Frame-Options: DENY on every response, HTML or not.
+ *   - Origin is matched exactly: no case folding, no trailing-slash or default-port normalisation.
+ *   - Sec-Fetch-Site cross-site or same-site gets 403 on authenticated routes too, even with the token.
  */
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -665,6 +672,62 @@ describe('9. Security headers on every response', () => {
         res.headers['x-powered-by'] !== undefined,
     );
     assert.equal(bad.length, 0, `${bad.length}/${allResponses.length} responses missing security headers, e.g. ${bad.slice(0, 3).map((b) => b.label).join(' | ')}`);
+  });
+});
+
+describe('round 2: gaps found by the mutation run', () => {
+  test('Host suffix tricks get 403', async () => {
+    for (const host of [`127.0.0.1.nip.io:${prod.port}`, `localhost.:${prod.port}`, `x.localhost:${prod.port}`, `127.0.0.1:${prod.port}.evil.example`]) {
+      for (const [p, token] of [['/api/health', undefined], ['/api/state', PROD_TOKEN], ['/', undefined]] as const) {
+        const r = await call(prod, { path: p, host, token });
+        assert.equal(r.status, 403, `${p} with Host ${host}: ${show(r)}`);
+      }
+    }
+  });
+
+  test('/api/health is exempt by exact match only', async () => {
+    for (const p of ['/api/healthz', '/api/health/x', '/api/health-check', '/api/health.json']) {
+      const r = await call(prod, { path: p });
+      assert.equal(r.status, 401, `GET ${p} without a token: ${show(r)}`);
+    }
+    const post = await call(prod, { method: 'POST', path: '/api/health', body: {} });
+    assert.equal(post.status, 401, `POST /api/health without a token: ${show(post)}`);
+    assert.equal((await call(prod, { path: '/api/health' })).status, 200);
+  });
+
+  test('X-Frame-Options: DENY on HTML and non-HTML responses alike', async () => {
+    const samples: [string, Res][] = [
+      ['html', await call(prod, { path: '/' })],
+      ['static js', await call(prod, { path: '/assets/app.js' })],
+      ['health json', await call(prod, { path: '/api/health' })],
+      ['401', await call(prod, { path: '/api/state' })],
+      ['403 host', await call(prod, { path: '/api/state', host: 'evil.example' })],
+      ['200 json', await call(prod, { path: '/api/state', token: PROD_TOKEN })],
+      ['dev bootstrap', await call(dev, { path: '/api/bootstrap', headers: { 'sec-fetch-site': 'same-origin' } })],
+    ];
+    for (const [label, r] of samples) assert.equal(String(r.headers['x-frame-options']).toUpperCase(), 'DENY', `${label}: x-frame-options`);
+  });
+
+  test('Origin is matched exactly (no case or trailing-slash normalisation)', async () => {
+    const variants = ['http://LOCALHOST:5177', 'HTTP://localhost:5177', 'http://localhost:5177/', 'http://localhost:5177.evil.example', 'https://localhost:5177', 'http://localhost'];
+    for (const origin of variants) {
+      const r = await call(dev, { path: '/api/state', origin, token: DEV_TOKEN });
+      assert.equal(r.status, 403, `Origin ${JSON.stringify(origin)}: ${show(r)}`);
+    }
+    assert.equal((await call(dev, { path: '/api/state', origin: 'http://localhost:5177', token: DEV_TOKEN })).status, 200);
+  });
+
+  test('Sec-Fetch-Site cross-site or same-site gets 403 on authenticated routes, even with the token', async () => {
+    for (const site of ['cross-site', 'same-site']) {
+      const get = await call(prod, { path: '/api/state', token: PROD_TOKEN, headers: { 'sec-fetch-site': site } });
+      assert.equal(get.status, 403, `GET Sec-Fetch-Site ${site}: ${show(get)}`);
+      const post = await call(prod, { method: 'POST', path: '/api/petitions', token: PROD_TOKEN, body: { title: 'cross-site' }, headers: { 'sec-fetch-site': site } });
+      assert.equal(post.status, 403, `POST Sec-Fetch-Site ${site}: ${show(post)}`);
+    }
+    for (const site of ['same-origin', 'none']) {
+      const r = await call(prod, { path: '/api/state', token: PROD_TOKEN, headers: { 'sec-fetch-site': site } });
+      assert.equal(r.status, 200, `Sec-Fetch-Site ${site}: ${show(r)}`);
+    }
   });
 });
 

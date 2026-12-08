@@ -14,6 +14,11 @@
  *     token and before listening, removes it on SIGINT/SIGTERM, and refuses to start (exit non-zero) when the
  *     token dir is inside ARGUS_DATA_DIR or the repo.
  *
+ * Round 2 (B1, several instances): index.ts writes its token to `<ARGUS_TOKEN_DIR>/token-<port>` (per port, see
+ * server/security.test.ts for why), and only AFTER listen succeeded. A start that fails to listen (EADDRINUSE)
+ * exits non-zero, never prints "ARGUS is awake", and never writes, overwrites or deletes any token file.
+ * Shutdown removes the file only if it still holds this instance's own token.
+ *
  * Every spawned server uses a temp data dir, a temp CLAUDE_CONFIG_DIR, a temp ARGUS_TOKEN_DIR (never the real
  * ~/.argus) and no GitHub credentials.
  */
@@ -172,7 +177,7 @@ describe('vite dev proxy', () => {
 });
 
 describe('token file wiring (real server/index.ts)', () => {
-  const TOKEN_FILE = path.join(TOKEN_DIR, 'token');
+  const tokenFile = (port: number) => path.join(TOKEN_DIR, `token-${port}`);
   const authGet = (port: number, token?: string) => get(port, '/api/state', token ? { authorization: `Bearer ${token}` } : {});
   async function stop(srv: ReturnType<typeof startServer>) {
     if (srv.child.exitCode === null && srv.child.signalCode === null) {
@@ -191,7 +196,8 @@ describe('token file wiring (real server/index.ts)', () => {
     const a = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port1) });
     running.push(a);
     await waitForHealth(port1);
-    assert.ok(fs.existsSync(TOKEN_FILE), 'no token file was written to ARGUS_TOKEN_DIR before listening');
+    const TOKEN_FILE = tokenFile(port1);
+    assert.ok(fs.existsSync(TOKEN_FILE), 'no token-<port> file in ARGUS_TOKEN_DIR once the server is up');
     const t1 = fs.readFileSync(TOKEN_FILE, 'utf8');
     assert.match(t1, /^[A-Za-z0-9_-]{43,}$/, 'the file must hold the bare token, no newline');
     assert.equal((await authGet(port1, t1)).status, 200, 'the token from the file must open /api/state');
@@ -202,8 +208,8 @@ describe('token file wiring (real server/index.ts)', () => {
     await stop(a);
     assert.equal(fs.existsSync(TOKEN_FILE), false, 'the token file survived SIGTERM');
 
-    // restart: new token, old one refused
-    const port2 = await freePort();
+    // restart on the same port: new token, old one refused
+    const port2 = port1;
     const b = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port2) });
     running.push(b);
     await waitForHealth(port2);
@@ -225,5 +231,74 @@ describe('token file wiring (real server/index.ts)', () => {
     assert.equal(typeof code, 'number', 'the server kept running (killed by the test timeout) instead of refusing');
     assert.notEqual(code, 0);
     assert.equal(fs.existsSync(path.join(inside, 'token')), false, 'the token was written inside the data dir');
+    assert.equal(fs.existsSync(path.join(inside, `token-${port}`)), false, 'the token was written inside the data dir');
+  });
+
+  const waitExit = async (srv: ReturnType<typeof startServer>, ms = 15_000) => {
+    const timer = setTimeout(() => srv.child.kill('SIGKILL'), ms);
+    const code = await srv.exited;
+    clearTimeout(timer);
+    return code;
+  };
+
+  test('B1: a second instance on a busy port exits non-zero and leaves the first one intact', async () => {
+    const port = await freePort();
+    const a = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port) });
+    running.push(a);
+    await waitForHealth(port);
+    const before = fs.readFileSync(tokenFile(port));
+    const tokenA = before.toString('utf8');
+    const dirBefore = fs.readdirSync(TOKEN_DIR).sort();
+
+    const b = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port) });
+    running.push(b);
+    const code = await waitExit(b);
+    assert.equal(typeof code, 'number', 'the second instance hung instead of exiting');
+    assert.notEqual(code, 0, 'the second instance must exit non-zero');
+    assert.doesNotMatch(b.output(), /ARGUS is awake/, 'a failed listen must not announce "ARGUS is awake"');
+
+    assert.ok(fs.existsSync(tokenFile(port)), "the second instance deleted the first instance's token file");
+    assert.ok(fs.readFileSync(tokenFile(port)).equals(before), "the first instance's token file changed");
+    assert.deepEqual(fs.readdirSync(TOKEN_DIR).sort(), dirBefore, 'the failed start left files behind in the token dir');
+    assert.equal((await authGet(port, tokenA)).status, 200, 'the first instance no longer accepts its own token');
+    await stop(a);
+  });
+
+  test('B1: two instances on different ports share ARGUS_TOKEN_DIR, each keeps a working token file', async () => {
+    const p1 = await freePort();
+    const a = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(p1) });
+    running.push(a);
+    await waitForHealth(p1);
+    const p2 = await freePort();
+    const b = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(p2) });
+    running.push(b);
+    await waitForHealth(p2);
+
+    assert.ok(fs.existsSync(tokenFile(p1)) && fs.existsSync(tokenFile(p2)), 'each instance needs its own token-<port> file');
+    const t1 = fs.readFileSync(tokenFile(p1), 'utf8');
+    const t2 = fs.readFileSync(tokenFile(p2), 'utf8');
+    assert.notEqual(t1, t2);
+    assert.equal((await authGet(p1, t1)).status, 200);
+    assert.equal((await authGet(p2, t2)).status, 200);
+
+    // stopping one must not take the other's file with it
+    await stop(b);
+    assert.equal(fs.existsSync(tokenFile(p2)), false, 'the stopped instance left its file');
+    assert.equal(fs.readFileSync(tokenFile(p1), 'utf8'), t1, "stopping B touched A's token file");
+    assert.equal((await authGet(p1, t1)).status, 200);
+    await stop(a);
+  });
+
+  test('shutdown never deletes a token file that holds another token', async () => {
+    const port = await freePort();
+    const a = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port) });
+    running.push(a);
+    await waitForHealth(port);
+    assert.ok(fs.existsSync(tokenFile(port)), 'no token-<port> file');
+    const other = 'Someone_Elses_Token_0123456789abcdefghijklmnopq'; // fake fixture
+    fs.writeFileSync(tokenFile(port), other, { mode: 0o600 });
+    await stop(a);
+    assert.equal(fs.existsSync(tokenFile(port)) && fs.readFileSync(tokenFile(port), 'utf8'), other, 'shutdown deleted a file it did not own');
+    fs.rmSync(tokenFile(port), { force: true });
   });
 });

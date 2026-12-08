@@ -30,8 +30,17 @@
  *   removeTokenFile(dir: string = same default): void
  *     Deletes `<dir>/token`; best effort, never throws (index.ts calls it on SIGINT/SIGTERM).
  *   Tests only ever use temp dirs: the real ~/.argus is never touched.
+ *
+ * Round 2 (B1, several instances): the token file is PER PORT. When a `port` is passed the helpers use
+ * `<dir>/token-<port>` instead of `<dir>/token`:
+ *   writeTokenFile(token, dir, port?)   removeTokenFile(dir, port?)   readTokenFile(dir, port?): string ('' if absent)
+ * index.ts always passes its port. Why per port rather than "fail the second start": two instances on different
+ * ports can share ARGUS_TOKEN_DIR with no liveness/PID guessing, and the same port can never be held twice (the
+ * second listen fails). Agents already know the port they call: `cat ~/.argus/token-7077`.
+ * A symlinked dir that resolves into the repo is refused like a plain path.
  */
 import { test, describe, before, after } from 'node:test';
+import { Worker } from 'node:worker_threads';
 import assert from 'node:assert/strict';
 import type { IncomingMessage } from 'node:http';
 import fs from 'node:fs';
@@ -42,8 +51,9 @@ interface SecurityModule {
   generateToken(): string;
   assertLoopbackHost(host: string, env?: NodeJS.ProcessEnv): void;
   checkUpgrade(req: IncomingMessage, opts: { token: string; port: number; allowedOrigins: string[] }): boolean;
-  writeTokenFile(token: string, dir?: string): void;
-  removeTokenFile(dir?: string): void;
+  writeTokenFile(token: string, dir?: string, port?: number): void;
+  removeTokenFile(dir?: string, port?: number): void;
+  readTokenFile(dir?: string, port?: number): string;
 }
 
 let sec: SecurityModule;
@@ -201,6 +211,74 @@ describe('token file (how local agents get the token)', () => {
         fs.rmSync(path.join(dir, 'token'), { force: true });
         if (!existed) fs.rmSync(dir, { recursive: true, force: true });
       }
+    }
+  });
+});
+
+describe('token file, round 2', () => {
+  const TOKEN_A = 'Fixture_Token_A_0123456789abcdefghijklmnopqrstuv'; // fake fixtures
+  const TOKEN_B = 'Fixture_Token_B_0123456789abcdefghijklmnopqrstuv';
+  const REPO = path.resolve(import.meta.dirname, '..');
+  let tmp: string;
+  before(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'argus-token-file-r2-'));
+  });
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  test('per-port files: two ports share one dir without touching each other', () => {
+    const dir = path.join(tmp, 'shared');
+    sec.writeTokenFile(TOKEN_A, dir, 7077);
+    sec.writeTokenFile(TOKEN_B, dir, 7078);
+    assert.equal(fs.readFileSync(path.join(dir, 'token-7077'), 'utf8'), TOKEN_A);
+    assert.equal(fs.readFileSync(path.join(dir, 'token-7078'), 'utf8'), TOKEN_B);
+    assert.equal(fs.existsSync(path.join(dir, 'token')), false, 'a port-scoped write must not touch the plain `token` file');
+    assert.equal(sec.readTokenFile(dir, 7077), TOKEN_A);
+    sec.removeTokenFile(dir, 7078);
+    assert.equal(fs.existsSync(path.join(dir, 'token-7078')), false);
+    assert.equal(fs.readFileSync(path.join(dir, 'token-7077'), 'utf8'), TOKEN_A, 'removing one port deleted the other');
+  });
+
+  test('the write is atomic: a concurrent reader never sees a missing, empty or partial token', async () => {
+    const dir = path.join(tmp, 'atomic');
+    sec.writeTokenFile(TOKEN_A, dir);
+    const file = path.join(dir, 'token');
+    const stop = new Int32Array(new SharedArrayBuffer(4));
+    const reader = new Worker(
+      `const { workerData, parentPort } = require('node:worker_threads');
+       const fs = require('node:fs');
+       const stop = new Int32Array(workerData.stop);
+       const bad = []; let reads = 0;
+       parentPort.postMessage('ready');
+       while (Atomics.load(stop, 0) === 0) {
+         let c; try { c = fs.readFileSync(workerData.file, 'utf8'); } catch (e) { c = 'ERR:' + e.code; }
+         reads++;
+         if (c !== workerData.a && c !== workerData.b && bad.length < 5) bad.push(c.startsWith('ERR:') ? c : 'len ' + c.length);
+       }
+       parentPort.postMessage({ reads, bad });`,
+      { eval: true, workerData: { file, a: TOKEN_A, b: TOKEN_B, stop: stop.buffer } },
+    );
+    const ready = new Promise<void>((r) => reader.once('message', () => r()));
+    await ready;
+    const done = new Promise<{ reads: number; bad: string[] }>((r) => reader.on('message', (m) => r(m)));
+    for (let i = 0; i < 1500; i++) sec.writeTokenFile(i % 2 ? TOKEN_A : TOKEN_B, dir);
+    Atomics.store(stop, 0, 1);
+    const result = await done;
+    await reader.terminate();
+    assert.ok(result.reads > 0, 'the reader never ran');
+    assert.deepEqual(result.bad, [], `torn reads seen (of ${result.reads})`);
+  });
+
+  test('a symlinked dir that points into the repo is refused, and nothing lands in the repo', { skip: process.platform === 'win32' ? 'symlinks need extra privileges on Windows' : false }, () => {
+    const target = path.join(REPO, 'data');
+    const link = path.join(tmp, 'sneaky-link');
+    fs.symlinkSync(target, link, 'dir');
+    const before = fs.readdirSync(target).sort();
+    try {
+      assert.throws(() => sec.writeTokenFile(TOKEN_A, link), Error);
+      assert.throws(() => sec.writeTokenFile(TOKEN_A, link, 7077), Error);
+      assert.deepEqual(fs.readdirSync(target).sort(), before, 'a token file appeared inside the repo');
+    } finally {
+      for (const f of fs.readdirSync(target)) if (!before.includes(f)) fs.rmSync(path.join(target, f), { force: true });
     }
   });
 });
