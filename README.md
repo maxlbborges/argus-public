@@ -74,7 +74,7 @@ Filing one is a single request to the local API:
 
 ```bash
 curl -s -X POST http://127.0.0.1:7077/api/petitions \
-  -H "Authorization: Bearer $(cat ~/.argus/token)" \
+  -H "Authorization: Bearer $(cat ~/.argus/token-7077)" \
   -H 'Content-Type: application/json' -d '{
   "kind": "review",
   "from": "atlas",
@@ -90,8 +90,8 @@ GitHub CLI (`gh pr checks`, using your own `gh` login) and shows them on the car
 every check passes, and the server refuses it too: failing, still-running, unreadable or missing checks all block it.
 GitHub branch protection would enforce this on GitHub itself, but it needs GitHub Pro or a public repo.
 
-The API needs the session token on every call (see [Security](#security)); `~/.argus/token` holds the current one
-while ARGUS runs.
+The API needs the session token on every call (see [Security](#security)); `~/.argus/token-7077` holds the current one
+while ARGUS runs on port 7077.
 
 `kind` is `review` (please look), `approval` (may I?) or `tidings` (for your information). `labor` can be a labor's
 id, codename, name, or any path inside its folder.
@@ -125,8 +125,9 @@ ARGUS page and to local tools you point at it.
   same-origin: from a `<meta name="argus-token">` tag the server injects into the page in prod, or from
   `GET /api/bootstrap` in dev (dev only, refused to cross-site callers). The token is never logged and never stored
   in the data dir.
-- **The token file.** For curl, hooks and agents, the server writes the token to `~/.argus/token` (dir `0700`, file
-  `0600`, replaced atomically) and deletes it when it stops. Read it with `$(cat ~/.argus/token)`. Override the folder
+- **The token file.** For curl, hooks and agents, the server writes the token to `~/.argus/token-<port>` (so `token-7077` by
+  default; dir `0700`, file `0600`, written atomically) once it is listening, and deletes it when it stops. Each port
+  gets its own file, so two instances never overwrite each other. Read it with `$(cat ~/.argus/token-7077)`. Override the folder
   with `ARGUS_TOKEN_DIR`; ARGUS refuses a folder inside the repo or the data dir.
 - **Browser hardening.** The page is served with a strict Content-Security-Policy (`script-src 'self'`, no inline
   scripts or styles, `frame-ancestors 'none'`), plus `nosniff`, `no-referrer` and same-origin COOP/CORP headers.

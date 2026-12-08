@@ -91,6 +91,18 @@ export function checkUpgrade(req: IncomingMessage, opts: GateOptions): boolean {
 
 export const TOKEN_FILE_NAME = 'token';
 
+/** `token-<port>` when a port is given (one file per instance, so instances never clobber each other), else `token`. */
+export function tokenFileName(port?: number): string {
+  if (port === undefined) return TOKEN_FILE_NAME;
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error('token file: invalid port');
+  return `${TOKEN_FILE_NAME}-${port}`;
+}
+
+/** `<dir>/token[-<port>]`, absolute. */
+export function tokenFilePath(dir: string = defaultTokenDir(), port?: number): string {
+  return path.join(path.resolve(expandHome(dir)), tokenFileName(port));
+}
+
 export function defaultTokenDir(env: NodeJS.ProcessEnv = process.env): string {
   return path.resolve(env.ARGUS_TOKEN_DIR ? expandHome(env.ARGUS_TOKEN_DIR) : path.join(os.homedir(), '.argus'));
 }
@@ -119,12 +131,13 @@ export function isInside(child: string, parent: string): boolean {
 }
 
 /**
- * Writes `<dir>/token` (mode 0600, token only, no newline) atomically, creating `dir` with mode 0700 or tightening it.
+ * Writes `<dir>/token-<port>` (or `<dir>/token` without a port; mode 0600, token only, no newline) atomically, creating `dir` with mode 0700 or tightening it.
  * Throws, creating nothing, when `dir` is inside the repo (data/, dist/, anywhere): the token must never be committed
  * or served. Also refuses a `dir` that isn't a directory or belongs to another user.
  */
-export function writeTokenFile(token: string, dir: string = defaultTokenDir()): void {
+export function writeTokenFile(token: string, dir: string = defaultTokenDir(), port?: number): void {
   if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) throw new Error('writeTokenFile: refusing a malformed token');
+  const name = tokenFileName(port);
   const abs = path.resolve(expandHome(dir));
   if (isInside(abs, ROOT)) throw new Error(`Refusing to write the ARGUS token inside the repo (${abs}). Point ARGUS_TOKEN_DIR elsewhere.`);
 
@@ -138,8 +151,8 @@ export function writeTokenFile(token: string, dir: string = defaultTokenDir()): 
     if ((st.mode & 0o777) !== 0o700) fs.chmodSync(abs, 0o700);
   }
 
-  const target = path.join(abs, TOKEN_FILE_NAME);
-  const tmp = path.join(abs, `.${TOKEN_FILE_NAME}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const target = path.join(abs, name);
+  const tmp = path.join(abs, `.${name}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
   let fd: number | undefined;
   try {
     // 'wx' = O_CREAT|O_EXCL: never follows or reuses an existing file (or symlink) at the temp path
@@ -157,19 +170,19 @@ export function writeTokenFile(token: string, dir: string = defaultTokenDir()): 
   }
 }
 
-/** Best-effort delete of `<dir>/token`; never throws. */
-export function removeTokenFile(dir: string = defaultTokenDir()): void {
+/** Best-effort delete of `<dir>/token[-<port>]`; never throws. */
+export function removeTokenFile(dir: string = defaultTokenDir(), port?: number): void {
   try {
-    fs.unlinkSync(path.join(path.resolve(expandHome(dir)), TOKEN_FILE_NAME));
+    fs.unlinkSync(tokenFilePath(dir, port));
   } catch {
     /* already gone, or not ours to remove */
   }
 }
 
-/** The token currently in `<dir>/token`, or '' when unreadable. */
-export function readTokenFile(dir: string = defaultTokenDir()): string {
+/** The token currently in `<dir>/token[-<port>]`, or '' when absent or unreadable. */
+export function readTokenFile(dir: string = defaultTokenDir(), port?: number): string {
   try {
-    return fs.readFileSync(path.join(path.resolve(expandHome(dir)), TOKEN_FILE_NAME), 'utf8');
+    return fs.readFileSync(tokenFilePath(dir, port), 'utf8');
   } catch {
     return '';
   }
