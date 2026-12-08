@@ -10,7 +10,12 @@
  *   - vite.config.ts proxies /api to http://127.0.0.1:<ARGUS_PORT> with changeOrigin: true, so proxied requests
  *     reach the API with Host 127.0.0.1:<port> (the strict Host check would refuse localhost:5177).
  *
- * Every spawned server uses a temp data dir, a temp CLAUDE_CONFIG_DIR and no GitHub credentials.
+ *   - It writes the token file (writeTokenFile, dir from ARGUS_TOKEN_DIR, default ~/.argus) after generating the
+ *     token and before listening, removes it on SIGINT/SIGTERM, and refuses to start (exit non-zero) when the
+ *     token dir is inside ARGUS_DATA_DIR or the repo.
+ *
+ * Every spawned server uses a temp data dir, a temp CLAUDE_CONFIG_DIR, a temp ARGUS_TOKEN_DIR (never the real
+ * ~/.argus) and no GitHub credentials.
  */
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,6 +30,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'argus-harden-index-'));
 const DATA_DIR = path.join(TMP, 'data');
 const CLAUDE_DIR = path.join(TMP, 'claude');
+const TOKEN_DIR = path.join(TMP, 'argus-token');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(CLAUDE_DIR, { recursive: true });
 fs.writeFileSync(
@@ -53,6 +59,7 @@ function startServer(env: Record<string, string>): { child: ChildProcess; output
       PATH: process.env.PATH ?? '',
       HOME: process.env.HOME ?? os.homedir(),
       ARGUS_DATA_DIR: DATA_DIR,
+      ARGUS_TOKEN_DIR: TOKEN_DIR,
       CLAUDE_CONFIG_DIR: CLAUDE_DIR,
       GITHUB_TOKEN: '',
       GITHUB_USER: '',
@@ -161,5 +168,62 @@ describe('vite dev proxy', () => {
     const o = api as { target?: string; changeOrigin?: boolean };
     assert.match(String(o.target), /^http:\/\/127\.0\.0\.1:\d+$/);
     assert.equal(o.changeOrigin, true);
+  });
+});
+
+describe('token file wiring (real server/index.ts)', () => {
+  const TOKEN_FILE = path.join(TOKEN_DIR, 'token');
+  const authGet = (port: number, token?: string) => get(port, '/api/state', token ? { authorization: `Bearer ${token}` } : {});
+  async function stop(srv: ReturnType<typeof startServer>) {
+    if (srv.child.exitCode === null && srv.child.signalCode === null) {
+      srv.child.kill('SIGTERM');
+      await srv.exited;
+    }
+  }
+  const running: ReturnType<typeof startServer>[] = [];
+  after(async () => {
+    for (const s of running) await stop(s);
+  });
+
+  test('the file holds the token the server accepts; it is removed on SIGTERM; a restart rotates it', async () => {
+    // first start
+    const port1 = await freePort();
+    const a = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port1) });
+    running.push(a);
+    await waitForHealth(port1);
+    assert.ok(fs.existsSync(TOKEN_FILE), 'no token file was written to ARGUS_TOKEN_DIR before listening');
+    const t1 = fs.readFileSync(TOKEN_FILE, 'utf8');
+    assert.match(t1, /^[A-Za-z0-9_-]{43,}$/, 'the file must hold the bare token, no newline');
+    assert.equal((await authGet(port1, t1)).status, 200, 'the token from the file must open /api/state');
+    assert.equal((await authGet(port1)).status, 401, '/api/state without the token must be 401');
+    assert.ok(!a.output().includes(t1), 'the server printed the token');
+
+    // SIGTERM removes it
+    await stop(a);
+    assert.equal(fs.existsSync(TOKEN_FILE), false, 'the token file survived SIGTERM');
+
+    // restart: new token, old one refused
+    const port2 = await freePort();
+    const b = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port2) });
+    running.push(b);
+    await waitForHealth(port2);
+    const t2 = fs.readFileSync(TOKEN_FILE, 'utf8');
+    assert.notEqual(t2, t1, 'a restart must rotate the token');
+    assert.equal((await authGet(port2, t1)).status, 401, 'the previous token must be refused after a restart');
+    assert.equal((await authGet(port2, t2)).status, 200);
+    await stop(b);
+  });
+
+  test('refuses to start when ARGUS_TOKEN_DIR is inside the data dir', async () => {
+    const port = await freePort();
+    const inside = path.join(DATA_DIR, 'token-dir');
+    const srv = startServer({ ARGUS_HOST: '127.0.0.1', ARGUS_PORT: String(port), ARGUS_TOKEN_DIR: inside });
+    running.push(srv);
+    const timer = setTimeout(() => srv.child.kill('SIGKILL'), 15_000);
+    const code = await srv.exited;
+    clearTimeout(timer);
+    assert.equal(typeof code, 'number', 'the server kept running (killed by the test timeout) instead of refusing');
+    assert.notEqual(code, 0);
+    assert.equal(fs.existsSync(path.join(inside, 'token')), false, 'the token was written inside the data dir');
   });
 });

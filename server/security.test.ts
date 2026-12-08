@@ -21,15 +21,29 @@
  *         covered by CORS, so a missing Origin is refused here)
  *       - the URL query parameter `token` equals opts.token (browsers can't set headers on WebSockets),
  *         compared in constant time; a wrong length must return false, never throw.
+ *
+ *   writeTokenFile(token: string, dir: string = ARGUS_TOKEN_DIR ?? ~/.argus): void
+ *     How local agents (curl petitions, hooks) get the token. Creates `dir` with mode 0700 if missing, or tightens
+ *     it to 0700 if it is looser. Writes `<dir>/token` with mode 0600 atomically (tmp file then rename), overwriting
+ *     the previous token. The file holds the token only, no newline. Throws, creating nothing, if `dir` is inside
+ *     the repo (that covers data/ and dist/); index.ts also refuses a dir inside ARGUS_DATA_DIR.
+ *   removeTokenFile(dir: string = same default): void
+ *     Deletes `<dir>/token`; best effort, never throws (index.ts calls it on SIGINT/SIGTERM).
+ *   Tests only ever use temp dirs: the real ~/.argus is never touched.
  */
-import { test, describe, before } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { IncomingMessage } from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 interface SecurityModule {
   generateToken(): string;
   assertLoopbackHost(host: string, env?: NodeJS.ProcessEnv): void;
   checkUpgrade(req: IncomingMessage, opts: { token: string; port: number; allowedOrigins: string[] }): boolean;
+  writeTokenFile(token: string, dir?: string): void;
+  removeTokenFile(dir?: string): void;
 }
 
 let sec: SecurityModule;
@@ -120,5 +134,73 @@ describe('checkUpgrade (WebSocket gate)', () => {
     assert.equal(sec.checkUpgrade(upgrade({ ...good, origin: 'http://localhost:9999' }), opts), false);
     assert.equal(sec.checkUpgrade(upgrade({ ...good, origin: 'null' }), opts), false);
     assert.equal(sec.checkUpgrade(upgrade({ host: good.host, url: good.url }), opts), false);
+  });
+});
+
+describe('token file (how local agents get the token)', () => {
+  const TOKEN_A = 'Fixture_Token_A_0123456789abcdefghijklmnopqrstuv'; // fake fixtures
+  const TOKEN_B = 'Fixture_Token_B_0123456789abcdefghijklmnopqrstuv';
+  const REPO = path.resolve(import.meta.dirname, '..');
+  const NO_MODES = process.platform === 'win32' ? 'POSIX file modes (0700/0600) do not exist on Windows; ACLs are out of scope' : false;
+  const mode = (p: string) => fs.statSync(p).mode & 0o777;
+  let tmp: string;
+  before(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'argus-token-file-'));
+  });
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const fresh = (name: string) => path.join(tmp, name);
+
+  test('creates the dir and writes the token only, no newline', () => {
+    const dir = fresh('new');
+    sec.writeTokenFile(TOKEN_A, dir);
+    assert.equal(fs.readFileSync(path.join(dir, 'token'), 'utf8'), TOKEN_A);
+  });
+
+  test('modes: dir 0700, file 0600', { skip: NO_MODES }, () => {
+    const dir = fresh('modes');
+    sec.writeTokenFile(TOKEN_A, dir);
+    assert.equal(mode(dir).toString(8), '700');
+    assert.equal(mode(path.join(dir, 'token')).toString(8), '600');
+  });
+
+  test('an existing world-readable dir and token file get tightened', { skip: NO_MODES }, () => {
+    const dir = fresh('loose');
+    fs.mkdirSync(dir);
+    fs.chmodSync(dir, 0o755);
+    fs.writeFileSync(path.join(dir, 'token'), 'old');
+    fs.chmodSync(path.join(dir, 'token'), 0o644);
+    sec.writeTokenFile(TOKEN_A, dir);
+    assert.equal(mode(dir).toString(8), '700');
+    assert.equal(mode(path.join(dir, 'token')).toString(8), '600');
+  });
+
+  test('overwrites the previous token atomically, leaving no temp files behind', () => {
+    const dir = fresh('rotate');
+    sec.writeTokenFile(TOKEN_A, dir);
+    sec.writeTokenFile(TOKEN_B, dir);
+    assert.equal(fs.readFileSync(path.join(dir, 'token'), 'utf8'), TOKEN_B);
+    assert.deepEqual(fs.readdirSync(dir), ['token']);
+  });
+
+  test('removeTokenFile deletes it, and a second call does not throw', () => {
+    const dir = fresh('remove');
+    sec.writeTokenFile(TOKEN_A, dir);
+    sec.removeTokenFile(dir);
+    assert.equal(fs.existsSync(path.join(dir, 'token')), false);
+    assert.doesNotThrow(() => sec.removeTokenFile(dir));
+  });
+
+  test('refuses a dir inside the repo (data/, dist/ or anywhere under it) and creates nothing', () => {
+    for (const dir of [path.join(REPO, 'data'), path.join(REPO, 'dist'), path.join(REPO, '.argus-token-gate-test')]) {
+      const existed = fs.existsSync(dir);
+      try {
+        assert.throws(() => sec.writeTokenFile(TOKEN_A, dir), Error, `${dir} must be refused`);
+        assert.equal(fs.existsSync(path.join(dir, 'token')), false, `${dir}/token was written`);
+        if (!existed) assert.equal(fs.existsSync(dir), false, `${dir} was created`);
+      } finally {
+        fs.rmSync(path.join(dir, 'token'), { force: true });
+        if (!existed) fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
   });
 });
