@@ -73,7 +73,9 @@ Chronicle.
 Filing one is a single request to the local API:
 
 ```bash
-curl -s -X POST http://127.0.0.1:7077/api/petitions -H 'Content-Type: application/json' -d '{
+curl -s -X POST http://127.0.0.1:7077/api/petitions \
+  -H "Authorization: Bearer $(cat ~/.argus/token)" \
+  -H 'Content-Type: application/json' -d '{
   "kind": "review",
   "from": "atlas",
   "labor": "~/Projects/example-app",
@@ -87,6 +89,9 @@ curl -s -X POST http://127.0.0.1:7077/api/petitions -H 'Content-Type: applicatio
 GitHub CLI (`gh pr checks`, using your own `gh` login) and shows them on the card. Grant / Reviewed stays closed until
 every check passes, and the server refuses it too: failing, still-running, unreadable or missing checks all block it.
 GitHub branch protection would enforce this on GitHub itself, but it needs GitHub Pro or a public repo.
+
+The API needs the session token on every call (see [Security](#security)); `~/.argus/token` holds the current one
+while ARGUS runs.
 
 `kind` is `review` (please look), `approval` (may I?) or `tidings` (for your information). `labor` can be a labor's
 id, codename, name, or any path inside its folder.
@@ -106,10 +111,38 @@ id, codename, name, or any path inside its folder.
 Cowork / claude.ai skills live in the cloud, so the seed registers a few as *manual* entries. Add more from the
 Heroes / Relics views with **Manual entry**.
 
+## Security
+
+ARGUS can read your projects, agents and Claude transcripts, so the local API is locked down to this machine's
+ARGUS page and to local tools you point at it.
+
+- **Loopback only.** The API binds to `127.0.0.1` and refuses to start on any other address. It only answers
+  requests whose `Host` is `localhost:<port>` or `127.0.0.1:<port>` (this stops DNS-rebinding attacks), and refuses
+  any browser `Origin` other than the ARGUS UI's own (`:5177` in dev, `:7077` in prod). There are no CORS headers, so
+  no other website can read a response.
+- **A new token every start.** Each server start creates a random session token. Every `/api` call needs
+  `Authorization: Bearer <token>`, except `GET /api/health`, which only returns `{ ok, at }`. The UI gets the token
+  same-origin: from a `<meta name="argus-token">` tag the server injects into the page in prod, or from
+  `GET /api/bootstrap` in dev (dev only, refused to cross-site callers). The token is never logged and never stored
+  in the data dir.
+- **The token file.** For curl, hooks and agents, the server writes the token to `~/.argus/token` (dir `0700`, file
+  `0600`, replaced atomically) and deletes it when it stops. Read it with `$(cat ~/.argus/token)`. Override the folder
+  with `ARGUS_TOKEN_DIR`; ARGUS refuses a folder inside the repo or the data dir.
+- **Browser hardening.** The page is served with a strict Content-Security-Policy (`script-src 'self'`, no inline
+  scripts or styles, `frame-ancestors 'none'`), plus `nosniff`, `no-referrer` and same-origin COOP/CORP headers.
+  Request bodies must be `application/json` (415 otherwise) and at most 1 MB (413).
+- **Ports.** `ARGUS_PORT` (API, default 7077) and `ARGUS_UI_PORT` (Vite, default 5177) move both sides together.
+
+**Exposing it beyond this machine (don't).** `ARGUS_ALLOW_NON_LOOPBACK=1` with `ARGUS_HOST=0.0.0.0` lets the server
+bind elsewhere, for example inside a container whose port you forward to your own `127.0.0.1`. Don't use it to open
+ARGUS to your network: the API speaks plain HTTP, so the token and your data would cross the network
+unencrypted, and the strict Host check refuses LAN addresses anyway. To use ARGUS from another machine, tunnel instead:
+`ssh -L 7077:127.0.0.1:7077 <this-machine>`, then open `http://localhost:7077` there.
+
 ## Layout
 
 ```
-server/          Express API (index.ts routes, scan.ts repos, claude.ts agents+skills, telemetry.ts, github.ts, db.ts)
+server/          Express API (index.ts entry, app.ts routes, security.ts guards, scan.ts repos, claude.ts agents+skills, telemetry.ts, github.ts, db.ts)
 shared/types.ts  Contracts shared by API and UI
 src/             React UI — views/, components/, styles/ (theme.css tokens, effects.css, layout.css)
 data/seed.json   Initial projects (db.json is created next to it and git-ignored)
