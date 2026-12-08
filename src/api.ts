@@ -2,12 +2,54 @@ import type {
   AgentUnit, Config, DiscoveredProject, GithubState, LiveState, ManualUnit, Petition, PrChecks, Project, RootStatus, SkillUnit, StatePayload, SweepReport, Task, Telemetry,
 } from '../shared/types.ts';
 
-async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
+// ---------- session token (ticket #4) ----------
+// Every /api call carries `Authorization: Bearer <token>`. The token comes from <meta name="argus-token"> in the built
+// UI (the server injects it into index.html), or from the dev-only GET /api/bootstrap when running under Vite.
+
+let tokenPromise: Promise<string> | null = null;
+
+const metaToken = (doc: Document) => doc.querySelector<HTMLMetaElement>('meta[name="argus-token"]')?.content ?? '';
+
+async function fetchToken(): Promise<string> {
+  if (import.meta.env.DEV) {
+    const res = await fetch('/api/bootstrap', { cache: 'no-store', credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`Could not get the ARGUS session token (${res.status})`);
+    const { token } = (await res.json()) as { token?: unknown };
+    if (typeof token !== 'string' || !token) throw new Error('Could not get the ARGUS session token');
+    return token;
+  }
+  // Production: the server restarts with a new token, so re-read it from a fresh copy of the page.
+  const res = await fetch('/', { cache: 'no-store', credentials: 'same-origin' });
+  const token = res.ok ? metaToken(new DOMParser().parseFromString(await res.text(), 'text/html')) : '';
+  if (!token) throw new Error('ARGUS restarted: reload the page');
+  return token;
+}
+
+function sessionToken(fresh = false): Promise<string> {
+  if (!tokenPromise || fresh) {
+    const fromPage = fresh ? '' : metaToken(document);
+    tokenPromise = fromPage ? Promise.resolve(fromPage) : fetchToken();
+    tokenPromise.catch(() => (tokenPromise = null)); // retry on the next call
+  }
+  return tokenPromise;
+}
+
+async function send(method: string, url: string, body: unknown, token: string): Promise<Response> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  return fetch(url, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    credentials: 'same-origin',
+    cache: 'no-store',
   });
+}
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  let res = await send(method, url, body, await sessionToken());
+  // 401 = the API restarted with a new token: pick it up once and retry
+  if (res.status === 401) res = await send(method, url, body, await sessionToken(true));
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
     try {
