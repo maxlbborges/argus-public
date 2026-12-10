@@ -9,6 +9,30 @@ polytonic Greek glosses. The emblem (an eye inside a ring of smaller eyes) is an
 
 Everything runs on your machine. The API binds to `127.0.0.1` only, and your data is a plain JSON file.
 
+## Why this repo exists
+
+ARGUS is a real tool, and it is also a worked example of agentic AI software development: one developer directing a
+team of Claude Code agents, with the developer deciding scope and merging every PR. What you can check here:
+
+- **Specialised agents with narrow roles.** A lead session plans and reviews; separate agents write code, write
+  tests, run infrastructure and attack-test security. Every non-merge commit (33 of the first 37) carries a Claude co-author
+  trailer, and every merge was made by the developer. See [roles](docs/agentic-workflow.md#roles).
+- **Tests before code, and the code may not change them.** Failing tests are committed on their own first, and the
+  implementation leaves the test files untouched:
+  [red tests](https://github.com/maxlbborges/argus-public/commit/ef715e438149ee24fe6b81577d76f4c920c1c06d), then
+  [implementation](https://github.com/maxlbborges/argus-public/commit/b101d04c9e39cae56eac45079b13389775604cae).
+- **Independent verification.** An agent that wrote neither the tests nor the code judges the result. See
+  [rules, and why they exist](docs/agentic-workflow.md#rules-and-why-they-exist).
+- **Security review that found a real bug.** Attack-testing the API hardening showed a second instance could delete
+  the running one's token file. It was fixed with a
+  [regression test first](https://github.com/maxlbborges/argus-public/commit/b5ab4aad2b33373e4b9422f5ca33353bc61e67d7),
+  then the [fix](https://github.com/maxlbborges/argus-public/commit/1d80bdece453ef34af96af10913dd4fa1c90d4da).
+  See the [walkthroughs](docs/agentic-workflow.md#walkthroughs).
+- **Small PRs and honest CI.** One ticket per branch and PR. CI runs typecheck and the production build; the 88
+  tests run locally with `npm test`. See [testing and CI today](docs/agentic-workflow.md#testing-and-ci-today) and
+  [what I'd improve next](docs/agentic-workflow.md#what-id-improve-next).
+- **The agent definitions themselves**, as they ran: [docs/agents/](docs/agents/).
+
 ## Run it
 
 Requirements: **Node.js 20+**. `git` on your PATH is optional but needed for commit/branch omens.
