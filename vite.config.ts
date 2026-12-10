@@ -10,7 +10,7 @@ export default defineConfig({
     port: UI_PORT,
     // The API only accepts Origins on this exact port, so never drift to another one silently.
     strictPort: true,
-    open: true,
+    open: false,
     // No CORS on the dev server either: the UI is same-origin and nothing else should read it.
     cors: false,
     proxy: {

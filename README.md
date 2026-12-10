@@ -14,7 +14,7 @@ Everything runs on your machine. The API binds to `127.0.0.1` only, and your dat
 Requirements: **Node.js 20+**. `git` on your PATH is optional but needed for commit/branch omens.
 
 ```bash
-./start.command      # macOS: double-click in Finder. Installs on first run, then opens http://localhost:5177
+./start.command      # macOS: double-click in Finder. Installs on first run, then serves http://localhost:5177
 ```
 
 ```bat
