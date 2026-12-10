@@ -269,7 +269,7 @@ footer { color: var(--ink-dim); font-size: 15px; }
   <section class="col">
     <h2>The guild and its companies <span class="gr">ἑταιρεία</span></h2>
     <p>Your heroes live in <code>~/.claude/agents/</code> and serve every project; none of them is committed to a project's repo. Argus keeps the <b>guild</b> (who they are and the function each fills) in its own settings, editable in the Forge.</p>
-    <p>A hero joins a labor's <b>company</b> while it is employed there: working on it now, just back from it, or its last task was there in the past day. Argus matches each run to a labor by the labor named in the task (&ldquo;Themis checks <b>Example App</b> lint&hellip;&rdquo;), or else by the folder the Claude session was in. On the map the hero stands beside that labor; idle guild heroes wait on the outer ring.</p>
+    <p>A hero joins a labor's <b>company</b> while it is employed there: working on it now, just back from it, or its last task was there in the past day. Argus matches each run to a labor by the labor named in the task (&ldquo;Themis checks <b>my-app</b> lint&hellip;&rdquo;), or else by the folder the Claude session was in. On the map the hero stands beside that labor; idle guild heroes wait on the outer ring.</p>
     <div class="tbl">
       <table>
         <thead><tr><th>Hero</th><th>Function</th></tr></thead>
@@ -324,7 +324,7 @@ footer { color: var(--ink-dim); font-size: 15px; }
       <table>
         <thead><tr><th>File</th><th>What it holds</th></tr></thead>
         <tbody>
-          <tr><td><code>data/db.json</code></td><td>Your data. Plain JSON, not in git. Back it up to move it between your machines.</td></tr>
+          <tr><td><code>data/db.json</code></td><td>Your data. Plain JSON, not in git. Back it up, or copy it to move ARGUS to another machine.</td></tr>
           <tr><td><code>data/seed.json</code></td><td>The starting projects, copied into db.json on the very first run only.</td></tr>
           <tr><td><code>.env</code></td><td>Optional <code>GITHUB_TOKEN</code> for private repos, and <code>ARGUS_PORT</code>.</td></tr>
           <tr><td><code>server/</code></td><td>The API: one file per source, as in the diagram.</td></tr>

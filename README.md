@@ -78,7 +78,7 @@ curl -s -X POST http://127.0.0.1:7077/api/petitions \
   -H 'Content-Type: application/json' -d '{
   "kind": "review",
   "from": "atlas",
-  "labor": "~/Projects/example-app",
+  "labor": "~/Projects/my-app",
   "title": "May I apply the new migration to the hosted project?",
   "body": "What will change and how to undo it.",
   "links": [{ "label": "PR #3", "url": "https://github.com/you/repo/pull/3" }]
@@ -96,7 +96,7 @@ while ARGUS runs on port 7077.
 `kind` is `review` (please look), `approval` (may I?) or `tidings` (for your information). `labor` can be a labor's
 id, codename, name, or any path inside its folder.
 
-
+## Where the data comes from
 
 | Source | How |
 | --- | --- |
@@ -165,7 +165,7 @@ Only real, current work looks active. A hero stands beside a labor (on the map a
 there, and for 30 minutes after it returns. After that it goes back to the outer ring, and the guild strip says
 "Idle · last on <labor>". Used-this-week is a quiet outline, never a pulse or a fill.
 
-- **Heroes** are matched to a labor by the labor named in their task ("Themis checks **Example App** lint…"), else by
+- **Heroes** are matched to a labor by the labor named in their task ("Themis checks **my-app** lint…"), else by
   the folder the launching session was in.
 - A **session** counts as at work only while it is mid-turn: its last conversation line is a prompt, a tool call or a
   tool result (from the last 15 minutes). A session whose reply ended its turn is waiting for you, not working. File
