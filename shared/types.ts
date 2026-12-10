@@ -178,7 +178,7 @@ export interface AgentUnit {
   file?: string;
   modifiedAt?: string;
   usage?: UsageStat;
-  /** The task description of its most recent run, e.g. "Themis checks Example App lint, types, unit tests". */
+  /** The task description of its most recent run, e.g. "Themis checks my-app lint, types, unit tests". */
   lastTask?: { description: string; at: string; cwd?: string };
 }
 

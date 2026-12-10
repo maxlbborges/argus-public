@@ -19,5 +19,5 @@ if not exist node_modules (
   )
 )
 
-echo [ARGUS] Waking Argus. The UI opens at http://localhost:5177
+echo [ARGUS] Waking Argus. Open http://localhost:5177 in your browser
 call npm run dev

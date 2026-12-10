@@ -340,7 +340,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const sessionWork = useMemo(() => {
     const projects = state?.projects ?? [];
     // a session works in its own folder: that wins; the prompt only helps when the folder belongs to no labor
-    // (prompts often mention other projects, e.g. "why is themis always on example-app?" asked from the ARGUS folder)
+    // (prompts often mention other projects, e.g. "why is themis always on my-app?" asked from the ARGUS folder)
     const hits = liveSessions
       .map((s) => ({ s, p: laborForWork(s.cwd, '', projects) ?? laborForWork(undefined, s.prompt ?? '', projects) }))
       .filter((x): x is { s: LiveSession; p: NonNullable<typeof x.p> } => !!x.p);

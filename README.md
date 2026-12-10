@@ -14,7 +14,7 @@ Everything runs on your machine. The API binds to `127.0.0.1` only, and your dat
 Requirements: **Node.js 20+**. `git` on your PATH is optional but needed for commit/branch omens.
 
 ```bash
-./start.command      # macOS: double-click in Finder. Installs on first run, then opens http://localhost:5177
+./start.command      # macOS: double-click in Finder. Installs on first run, then serves http://localhost:5177
 ```
 
 ```bat
@@ -78,7 +78,7 @@ curl -s -X POST http://127.0.0.1:7077/api/petitions \
   -H 'Content-Type: application/json' -d '{
   "kind": "review",
   "from": "atlas",
-  "labor": "~/Projects/example-app",
+  "labor": "~/Projects/my-app",
   "title": "May I apply the new migration to the hosted project?",
   "body": "What will change and how to undo it.",
   "links": [{ "label": "PR #3", "url": "https://github.com/you/repo/pull/3" }]
@@ -96,20 +96,20 @@ while ARGUS runs on port 7077.
 `kind` is `review` (please look), `approval` (may I?) or `tidings` (for your information). `labor` can be a labor's
 id, codename, name, or any path inside its folder.
 
-
+## Where the data comes from
 
 | Source | How |
 | --- | --- |
 | **Manual** | Create / edit labors and trials in the UI → `data/db.json` |
-| **Seed** | First run copies `data/seed.json` into `data/db.json` (your current projects are pre-loaded) |
+| **Seed** | First run copies `data/seed.json` into `data/db.json` (a small demo set of example labors) |
 | **Folder scan** | Every *scan root* is walked (depth 1–5) for folders with `.git`, `package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`, `go.mod`, `CLAUDE.md`, … Stack is inferred (react, cypress, playwright, torch, opencv, discord.js, c#…) |
 | **Claude agents** | `~/.claude/agents/*.md`, `<project>/.claude/agents/`, plugin agents under `~/.claude/plugins/`, plus *extra hero paths* (Claude `.md` or Docker **cagent** `.yaml`) |
 | **Claude skills** | `~/.claude/skills/*/SKILL.md`, `<project>/.claude/skills/`, plugin skills, plus *extra relic paths* |
 | **The oracle's ear** | Reads Claude Code transcripts in `~/.claude/projects/**/*.jsonl` (newest first, capped at ~400 MB) to count subagent launches (`Task`/`Agent` → `subagent_type`), `Skill` calls and `/slash` invocations, and which folders had sessions. Read-only, nothing leaves the machine. Toggle in the Forge |
 | **Hermes (GitHub)** | Set your user in the Forge for public repos, or put `GITHUB_TOKEN=` in `.env` (copy `.env.example`) for private repos |
 
-Cowork / claude.ai skills live in the cloud, so the seed registers a few as *manual* entries. Add more from the
-Heroes / Relics views with **Manual entry**.
+Skills and agents that live in the cloud (claude.ai, Cowork) can't be scanned. Add them from the Heroes / Relics
+views with **Manual entry**.
 
 ## Security
 
@@ -129,6 +129,10 @@ ARGUS page and to local tools you point at it.
   default; dir `0700`, file `0600`, written atomically) once it is listening, and deletes it when it stops. Each port
   gets its own file, so two instances never overwrite each other. Read it with `$(cat ~/.argus/token-7077)`. Override the folder
   with `ARGUS_TOKEN_DIR`; ARGUS refuses a folder inside the repo or the data dir.
+- **One user per machine.** ARGUS assumes it is the only person's tool on this computer. The token file is readable by
+  your own user account, so **any local process you run** (a script, an editor plugin, a dependency's install hook)
+  can read the token and call the API. The file permissions keep the token out of casual reach; they are not a
+  security boundary against code running as you, and ARGUS is not designed for machines shared between users.
 - **Browser hardening.** The page is served with a strict Content-Security-Policy (`script-src 'self'`, no inline
   scripts or styles, `frame-ancestors 'none'`), plus `nosniff`, `no-referrer` and same-origin COOP/CORP headers.
   Request bodies must be `application/json` (415 otherwise) and at most 1 MB (413).
@@ -165,7 +169,7 @@ Only real, current work looks active. A hero stands beside a labor (on the map a
 there, and for 30 minutes after it returns. After that it goes back to the outer ring, and the guild strip says
 "Idle · last on <labor>". Used-this-week is a quiet outline, never a pulse or a fill.
 
-- **Heroes** are matched to a labor by the labor named in their task ("Themis checks **Example App** lint…"), else by
+- **Heroes** are matched to a labor by the labor named in their task ("Themis checks **my-app** lint…"), else by
   the folder the launching session was in.
 - A **session** counts as at work only while it is mid-turn: its last conversation line is a prompt, a tool call or a
   tool result (from the last 15 minutes). A session whose reply ended its turn is waiting for you, not working. File
