@@ -129,6 +129,10 @@ ARGUS page and to local tools you point at it.
   default; dir `0700`, file `0600`, written atomically) once it is listening, and deletes it when it stops. Each port
   gets its own file, so two instances never overwrite each other. Read it with `$(cat ~/.argus/token-7077)`. Override the folder
   with `ARGUS_TOKEN_DIR`; ARGUS refuses a folder inside the repo or the data dir.
+- **One user per machine.** ARGUS assumes it is the only person's tool on this computer. The token file is readable by
+  your own user account, so **any local process you run** (a script, an editor plugin, a dependency's install hook)
+  can read the token and call the API. The file permissions keep the token out of casual reach; they are not a
+  security boundary against code running as you, and ARGUS is not designed for machines shared between users.
 - **Browser hardening.** The page is served with a strict Content-Security-Policy (`script-src 'self'`, no inline
   scripts or styles, `frame-ancestors 'none'`), plus `nosniff`, `no-referrer` and same-origin COOP/CORP headers.
   Request bodies must be `application/json` (415 otherwise) and at most 1 MB (413).
